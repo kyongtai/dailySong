@@ -1,0 +1,64 @@
+name: daily-song
+
+on:
+  schedule:
+    - cron: "0 0 * * *"     # UTC 00:00 = 한국시간 09:00
+  workflow_dispatch:         # Actions 탭에서 수동 실행
+
+permissions:
+  contents: write            # Release 생성용
+
+jobs:
+  song:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      TZ: Asia/Seoul
+      SONG_PLACE: 부산
+      GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+      MUREKA_API_KEY: ${{ secrets.MUREKA_API_KEY }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install dependencies
+        run: pip install requests
+
+      - name: Generate song with Gemini
+        run: python daily_song.py
+
+      - name: Publish to GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          TODAY=$(date +%F)
+          TAG="song-$TODAY"
+          shopt -s nullglob
+          FILES=(songs/${TODAY}_*)
+          if [ ${#FILES[@]} -eq 0 ]; then
+            echo "생성된 파일이 없습니다." >&2
+            exit 1
+          fi
+
+          python - <<'PY' > notes.md
+          import glob, json
+          f = sorted(glob.glob("songs/*.json"))[-1]
+          d = json.load(open(f, encoding="utf-8"))
+          c = d["concept"]
+          print(f"**{c['title']}** — {c.get('mood', '')}")
+          print()
+          print(f"계절: {c.get('season')}  ")
+          print(f"날씨: {c.get('weather')}")
+          print()
+          print("  \n".join(c["lyrics"].splitlines()))
+          PY
+
+          TITLE=$(python -c "import glob,json;print(json.load(open(sorted(glob.glob('songs/*.json'))[-1],encoding='utf-8'))['concept']['title'])")
+
+          gh release create "$TAG" "${FILES[@]}" \
+            --title "$TODAY $TITLE" --notes-file notes.md \
+          || gh release upload "$TAG" "${FILES[@]}" --clobber
