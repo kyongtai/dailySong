@@ -96,8 +96,7 @@ def make_concept(today: date) -> dict:
         "tools": [{"google_search": {}}],
         "generationConfig": {
             "temperature": 0.9,
-            "maxOutputTokens": 5000,
-            "responseMimeType": "application/json"
+            "maxOutputTokens": 5000
         }
     }
     last_err = None
