@@ -1,29 +1,11 @@
 #!/usr/bin/env python3
-"""
-매일 Gemini가 오늘의 계절·날씨를 검색해 노래를 만들고 mp3로 저장
-
-흐름: Gemini(Google 검색으로 날씨 확인 + 계절 판단 + 컨셉/가사)
-      -> Mureka(곡 생성) -> mp3 다운로드
-
-필수 환경변수
-  GEMINI_API_KEY       Gemini API 키 (Google AI Studio)
-  MUREKA_API_KEY       Mureka API 키
-
-선택 환경변수 (기본값)
-  SONG_PLACE=부산  SONG_LANG=한국어  SONG_OUT_DIR=songs
-  GEMINI_MODEL=gemini-2.5-flash
-  MUREKA_API_BASE=https://api.mureka.ai  MUREKA_MODEL=auto
-
-실행
-  pip install requests
-  python daily_song.py            # 오늘 곡이 이미 있으면 건너뜀(중복 과금 방지)
-  python daily_song.py --force    # 강제로 다시 생성
-"""
+"""Gemini creates the daily song concept and lyrics; ACE-Step generates the MP3."""
 import argparse
 import json
 import logging
 import os
 import re
+import subprocess
 import sys
 import time
 from datetime import date
@@ -31,79 +13,63 @@ from pathlib import Path
 
 import requests
 
-# ---------- 설정 ----------
 PLACE = os.getenv("SONG_PLACE", "부산")
 LANG = os.getenv("SONG_LANG", "한국어")
 OUT_DIR = Path(os.getenv("SONG_OUT_DIR", "songs"))
 GEMINI_MODEL = os.getenv("GEMINI_MODEL", "gemini-2.5-flash")
 GEMINI_API_BASE = "https://generativelanguage.googleapis.com/v1beta/models"
-
-# Mureka 설정
-MUREKA_BASE = os.getenv("MUREKA_API_BASE", "https://api.mureka.ai")
-MUREKA_MODEL = os.getenv("MUREKA_MODEL", "auto")
-GENERATE_PATH = "/v1/song/generate"
-QUERY_PATH = "/v1/song/query/{task_id}"
-POLL_INTERVAL = 10
-POLL_MAX = 60
+ACESTEP_URL = os.getenv("ACESTEP_URL", "http://127.0.0.1:8001")
+ACESTEP_MODEL = os.getenv("ACESTEP_MODEL", "acestep-v15-turbo")
+ACESTEP_POLL_SECONDS = 20
+ACESTEP_MAX_POLLS = 720  # up to 4 hours
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
 log = logging.getLogger("daily_song")
 
 
-# ---------- 1. Gemini: 날씨 검색 + 컨셉 + 가사 ----------
 def _extract_json(text: str) -> dict:
     text = text.strip()
     text = re.sub(r"^\s*```(?:json)?\s*|\s*```\s*$", "", text, flags=re.IGNORECASE)
     try:
         return json.loads(text)
     except json.JSONDecodeError:
-        start = text.find("{")
-        end = text.rfind("}")
+        start, end = text.find("{"), text.rfind("}")
         if start < 0 or end <= start:
             raise ValueError("Gemini 응답에서 JSON 객체를 찾지 못했습니다.")
         return json.loads(text[start:end + 1])
 
 
+# 1. Gemini: weather research, concept and lyrics
 def make_concept(today: date) -> dict:
     api_key = os.environ.get("GEMINI_API_KEY")
     if not api_key:
         raise RuntimeError("GEMINI_API_KEY 환경변수가 설정되지 않았습니다.")
 
     prompt = f"""오늘 날짜는 {today.isoformat()} ({today.strftime('%A')}), 장소는 {PLACE}야.
-
-반드시 Google Search 도구를 사용해 오늘 {PLACE}의 실제 날씨를 조사해.
-현재 기온, 체감온도, 하늘 상태, 최고/최저 기온, 강수 가능성, 바람 등 확인 가능한 정보를 찾아.
-검색 결과의 날짜가 오늘과 맞는지 확인하고, 확인되지 않는 수치는 지어내지 마.
-날씨를 확인한 뒤 날짜와 장소를 기준으로 현재 계절의 초·중반·끝자락을 판단해.
-그 계절과 날씨를 소재로 완전히 새로운 오리지널 노래를 기획해.
+반드시 Google Search 도구로 오늘 {PLACE}의 실제 날씨를 조사해. 날짜가 오늘과 맞는지 확인하고, 확인되지 않는 수치는 지어내지 마.
+날씨와 계절을 소재로 완전히 새로운 오리지널 노래를 기획해.
 
 조건:
-- 가사 언어: {LANG}. 기온, 하늘, 빛, 공기, 소리 같은 감각 묘사를 자연스럽게 녹여줘.
-- 날씨를 단순 나열하지 말고 하나의 감정과 이야기로 풀어줘.
-- 매일 다른 곡이 되도록 날씨에 맞춰 장르, 분위기, 템포, 악기를 새롭게 선택해.
-- MORO 음악 방향에 맞게 Soul, Jazz, Lo-fi Hop, Groove Pop 등을 활용하되 매일 똑같은 조합을 반복하지 마. 곡 흐름에 자연스러운 랩 파트도 필요하면 포함해.
-- [Verse 1] [Pre-Chorus] [Chorus] [Verse 2] [Chorus] [Bridge] [Final Chorus] 등의 구조 태그를 사용하고 2~3분 분량으로 작성해.
-- 기존 곡의 가사나 실존 아티스트 이름은 쓰지 마.
-- style은 영어 태그를 쉼표로 나열하고 장르, 분위기, BPM, 주요 악기, 보컬 스타일을 포함해. 200자 이내.
-- 검색으로 오늘 날씨를 확인하지 못하면 weather에 "확인 실패"라고 명시하고 계절감만으로 곡을 만들어.
+- 가사 언어: {LANG}. 날씨를 단순 나열하지 말고 감정과 이야기로 풀어줘.
+- 매일 다른 장르·분위기·템포·악기를 선택해.
+- MORO 방향: Soul, Jazz, Lo-fi Hop, Groove Pop을 다양하게 조합하고 필요하면 자연스러운 랩 파트도 넣어.
+- [Verse 1] [Pre-Chorus] [Chorus] [Verse 2] [Bridge] [Final Chorus] 등 구조 태그를 사용해 2~3분 분량으로 작성해.
+- 기존 곡 가사나 실존 아티스트 이름은 쓰지 마.
+- style은 영어 태그로 장르, 분위기, BPM, 악기, 보컬 스타일을 200자 이내로 작성해.
+- 날씨 확인 실패 시 weather에 "확인 실패"라고 표시하고 계절감으로 곡을 만들어.
+JSON 객체만 출력해:
+{{"season":"계절","weather":"날씨 요약","title":"곡 제목","mood":"분위기","style":"English style tags","lyrics":"[Verse 1]\\n가사\\n[Chorus]\\n가사"}}"""
 
-최종 응답은 설명이나 마크다운 없이 아래 키를 포함한 JSON 객체 하나만 출력해:
-{{"season":"겨울 한가운데","weather":"오늘 검색한 날씨 요약","title":"곡 제목","mood":"한 줄 분위기 설명","style":"English style tags","lyrics":"[Verse 1]\\n가사\\n[Chorus]\\n가사"}}"""
-
-    url = f"{GEMINI_API_BASE}/{GEMINI_MODEL}:generateContent"
     payload = {
         "contents": [{"role": "user", "parts": [{"text": prompt}]}],
         "tools": [{"google_search": {}}],
-        "generationConfig": {
-            "temperature": 0.9,
-            "maxOutputTokens": 5000
-        }
+        "generationConfig": {"temperature": 0.9, "maxOutputTokens": 5000},
     }
-    last_err = None
+    last_error = None
     for attempt in range(2):
         try:
             response = requests.post(
-                url,
+                f"{GEMINI_API_BASE}/{GEMINI_MODEL}:generateContent",
                 headers={"x-goog-api-key": api_key, "Content-Type": "application/json"},
                 json=payload,
                 timeout=180,
@@ -111,85 +77,102 @@ def make_concept(today: date) -> dict:
             if not response.ok:
                 raise RuntimeError(f"Gemini API 오류 {response.status_code}: {response.text[:1000]}")
             result = response.json()
-            candidates = result.get("candidates") or []
-            parts = (candidates[0].get("content") or {}).get("parts") or []
-            response_text = "\n".join(p.get("text", "") for p in parts if p.get("text"))
-            if not response_text.strip():
-                raise RuntimeError(f"Gemini 응답에 텍스트가 없습니다: {json.dumps(result, ensure_ascii=False)[:1000]}")
-            data = _extract_json(response_text)
+            parts = ((result.get("candidates") or [{}])[0].get("content") or {}).get("parts") or []
+            text = "\n".join(part.get("text", "") for part in parts if part.get("text"))
+            if not text.strip():
+                raise RuntimeError("Gemini 응답에 텍스트가 없습니다.")
+            concept = _extract_json(text)
             for key in ("title", "style", "lyrics"):
-                if not str(data.get(key, "")).strip():
-                    raise ValueError(f"'{key}' 누락")
-            return data
-        except Exception as exc:  # noqa: BLE001
-            last_err = exc
-            log.warning("Gemini 컨셉 생성 실패(%d/2): %s", attempt + 1, exc)
+                if not str(concept.get(key, "")).strip():
+                    raise ValueError(f"Gemini 결과에 {key}가 없습니다.")
+            return concept
+        except Exception as exc:
+            last_error = exc
+            log.warning("Gemini 생성 실패(%d/2): %s", attempt + 1, exc)
             if attempt == 0:
                 time.sleep(3)
-    raise RuntimeError(f"Gemini 컨셉 생성 실패: {last_err}")
+    raise RuntimeError(f"Gemini 컨셉 생성 실패: {last_error}")
 
 
-# ---------- 2. Mureka: 곡 생성 ----------
-def _headers() -> dict:
-    return {"Authorization": f"Bearer {os.environ['MUREKA_API_KEY']}",
-            "Content-Type": "application/json"}
+# 2. ACE-Step local API: generate and retrieve an MP3
+def wait_for_acestep() -> None:
+    for _ in range(180):
+        try:
+            response = requests.get(f"{ACESTEP_URL}/health", timeout=5)
+            if response.ok:
+                log.info("ACE-Step API 준비 완료")
+                return
+        except requests.RequestException:
+            pass
+        time.sleep(10)
+    raise TimeoutError("ACE-Step API 서버가 30분 안에 준비되지 않았습니다.")
 
 
-def _audio_urls(data: dict) -> list[str]:
-    urls = []
-    for choice in data.get("choices") or []:
-        url = choice.get("url") or choice.get("mp3_url") or choice.get("audio_url")
-        if url:
-            urls.append(url)
-    return urls
-
-
-def mureka_generate(concept: dict) -> list[str]:
+def acestep_generate(concept: dict, output_path: Path) -> None:
     payload = {
-        "lyrics": concept["lyrics"],
-        "model": MUREKA_MODEL,
         "prompt": concept["style"],
+        "lyrics": concept["lyrics"],
+        "thinking": False,
+        "vocal_language": "ko" if LANG.lower() in ("한국어", "korean", "ko") else "en",
+        "audio_format": "mp3",
+        "audio_duration": 180,
+        "model": ACESTEP_MODEL,
+        "inference_steps": 8,
     }
-    response = requests.post(MUREKA_BASE + GENERATE_PATH, headers=_headers(),
-                             json=payload, timeout=60)
+    response = requests.post(f"{ACESTEP_URL}/release_task", json=payload, timeout=120)
     if not response.ok:
-        raise RuntimeError(f"Mureka 요청 실패 {response.status_code}: {response.text[:500]}")
-    data = response.json()
-    task_id = data.get("id")
-    log.info("Mureka 작업 등록: %s (status=%s)", task_id, data.get("status"))
+        raise RuntimeError(f"ACE-Step 작업 요청 실패 {response.status_code}: {response.text[:1000]}")
+    body = response.json()
+    data = body.get("data") or {}
+    task_id = data.get("task_id") or data.get("id")
+    if not task_id:
+        raise RuntimeError(f"ACE-Step 응답에 task_id가 없습니다: {json.dumps(body)[:1000]}")
+    log.info("ACE-Step 생성 작업 시작: %s", task_id)
 
-    for _ in range(POLL_MAX):
-        status = data.get("status")
-        if status == "succeeded":
-            urls = _audio_urls(data)
-            if not urls:
-                raise RuntimeError(f"성공했지만 오디오 URL이 없음: {json.dumps(data)[:500]}")
-            return urls
-        if status in ("failed", "timeouted", "cancelled"):
-            raise RuntimeError(f"Mureka 생성 실패({status}): {data.get('failed_reason')}")
-        if not task_id:
-            raise RuntimeError(f"Mureka 응답에 작업 ID가 없습니다: {json.dumps(data)[:500]}")
-        time.sleep(POLL_INTERVAL)
-        query = requests.get(MUREKA_BASE + QUERY_PATH.format(task_id=task_id),
-                             headers=_headers(), timeout=30)
-        if not query.ok:
-            raise RuntimeError(f"Mureka 조회 실패 {query.status_code}: {query.text[:500]}")
-        data = query.json()
-    raise TimeoutError("Mureka 생성 시간 초과")
+    for _ in range(ACESTEP_MAX_POLLS):
+        time.sleep(ACESTEP_POLL_SECONDS)
+        status_response = requests.post(
+            f"{ACESTEP_URL}/query_result",
+            json={"task_id_list": [task_id]},
+            timeout=60,
+        )
+        if not status_response.ok:
+            raise RuntimeError(f"ACE-Step 상태 조회 실패: {status_response.status_code} {status_response.text[:500]}")
+        status_body = status_response.json()
+        rows = (status_body.get("data") or [])
+        if not rows:
+            continue
+        task = rows[0]
+        status = task.get("status")
+        if status == 2:
+            raise RuntimeError(f"ACE-Step 음악 생성 실패: {task.get('result', task)}")
+        if status != 1:
+            continue
+
+        result_value = task.get("result", [])
+        if isinstance(result_value, str):
+            result_value = json.loads(result_value)
+        if isinstance(result_value, dict):
+            result_value = [result_value]
+        audio_file = next((item.get("file") for item in result_value if item.get("file")), None)
+        if not audio_file:
+            raise RuntimeError(f"ACE-Step 완료 응답에 오디오 파일이 없습니다: {json.dumps(task)[:1000]}")
+        audio_url = audio_file if audio_file.startswith("http") else f"{ACESTEP_URL}{audio_file}"
+        with requests.get(audio_url, stream=True, timeout=300) as audio_response:
+            audio_response.raise_for_status()
+            with output_path.open("wb") as output:
+                for chunk in audio_response.iter_content(1024 * 1024):
+                    if chunk:
+                        output.write(chunk)
+        if not output_path.exists() or output_path.stat().st_size < 100_000:
+            raise RuntimeError("ACE-Step MP3 다운로드 결과가 비어 있거나 너무 작습니다.")
+        log.info("MP3 저장 완료: %s (%s bytes)", output_path, output_path.stat().st_size)
+        return
+    raise TimeoutError("ACE-Step 음악 생성이 4시간 안에 완료되지 않았습니다.")
 
 
-# ---------- 3. 저장 ----------
 def safe_name(value: str) -> str:
-    return re.sub(r"[\\/:*?\"<>|\s]+", "_", value).strip("_")[:50] or "song"
-
-
-def download(url: str, path: Path) -> None:
-    with requests.get(url, stream=True, timeout=180) as response:
-        response.raise_for_status()
-        with open(path, "wb") as output:
-            for chunk in response.iter_content(8192):
-                if chunk:
-                    output.write(chunk)
+    return re.sub(r'[\\/:*?"<>|\s]+', "_", value).strip("_")[:50] or "song"
 
 
 def main() -> int:
@@ -200,31 +183,22 @@ def main() -> int:
     OUT_DIR.mkdir(parents=True, exist_ok=True)
     today = date.today()
     if not args.force and any(OUT_DIR.glob(f"{today.isoformat()}_*.mp3")):
-        log.info("오늘 곡이 이미 있어 건너뜁니다. (--force 로 재생성)")
+        log.info("오늘 MP3가 이미 있어 건너뜁니다. (--force 로 재생성)")
         return 0
 
     concept = make_concept(today)
     log.info("계절: %s | 날씨: %s", concept.get("season"), concept.get("weather"))
-    log.info("컨셉: %s | %s | %s", concept["title"], concept.get("mood", ""), concept["style"])
+    log.info("곡: %s | %s | %s", concept["title"], concept.get("mood", ""), concept["style"])
 
-    urls = mureka_generate(concept)
-    stem = f"{today.isoformat()}_{safe_name(concept['title'])}"
-    for index, url in enumerate(urls, 1):
-        path = OUT_DIR / (f"{stem}.mp3" if len(urls) == 1 else f"{stem}_{index}.mp3")
-        download(url, path)
-        log.info("저장: %s", path)
-
-    (OUT_DIR / f"{stem}.json").write_text(
-        json.dumps({"date": today.isoformat(), "place": PLACE, "concept": concept},
-                   ensure_ascii=False, indent=2),
-        encoding="utf-8",
-    )
+    wait_for_acestep()
+    output_path = OUT_DIR / f"{today.isoformat()}_{safe_name(concept['title'])}.mp3"
+    acestep_generate(concept, output_path)
     return 0
 
 
 if __name__ == "__main__":
     try:
         sys.exit(main())
-    except Exception:  # noqa: BLE001
+    except Exception:
         log.exception("실패")
         sys.exit(1)
