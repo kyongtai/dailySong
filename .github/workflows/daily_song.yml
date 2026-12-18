@@ -53,7 +53,7 @@ jobs:
       - name: Start ACE-Step API server
         run: |
           cd /tmp/ACE-Step-1.5
-          nohup uv run acestep-api --backend pt --port 8001 > /tmp/acestep-api.log 2>&1 &
+          nohup uv run acestep-api --host 127.0.0.1 --port 8001 > /tmp/acestep-api.log 2>&1 &
           echo $! > /tmp/acestep-api.pid
           for i in $(seq 1 180); do
             if curl -fsS http://127.0.0.1:8001/health >/dev/null; then
