@@ -16,7 +16,7 @@ import requests
 PLACE = os.getenv("SONG_PLACE", "부산")
 LANG = os.getenv("SONG_LANG", "영어")
 OUT_DIR = Path(os.getenv("SONG_OUT_DIR", "songs"))
-GEMINI_MODEL = os.getenv("GEMINI_MODEL", "gemini-2.5-flash")
+GEMINI_MODEL = os.getenv("GEMINI_MODEL", "gemini-3.5-flash-lite")
 GEMINI_API_BASE = "https://generativelanguage.googleapis.com/v1beta/models"
 ACESTEP_URL = os.getenv("ACESTEP_URL", "http://127.0.0.1:8001")
 ACESTEP_MODEL = os.getenv("ACESTEP_MODEL", "acestep-v15-turbo")
