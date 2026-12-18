@@ -2,35 +2,79 @@ name: daily-song
 
 on:
   schedule:
-    - cron: "0 0 * * *"     # UTC 00:00 = 한국시간 09:00
-  workflow_dispatch:         # Actions 탭에서 수동 실행
+    - cron: "0 0 * * *" # UTC 00:00 = 한국시간 09:00
+  workflow_dispatch:
 
 permissions:
-  contents: write            # Release 생성용
+  contents: write
 
 jobs:
   song:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 360
     env:
       TZ: Asia/Seoul
       SONG_PLACE: 부산
       GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
-      MUREKA_API_KEY: ${{ secrets.MUREKA_API_KEY }}
+      ACESTEP_BACKEND: pt
+      ACESTEP_INIT_LLM: "false"
+      ACESTEP_MODEL: acestep-v15-turbo
     steps:
       - uses: actions/checkout@v4
 
+      - name: Free runner disk space
+        run: |
+          sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc
+          df -h /
+
       - uses: actions/setup-python@v5
         with:
-          python-version: "3.12"
+          python-version: "3.11.12"
 
-      - name: Install dependencies
+      - name: Install uv
+        uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: false
+
+      - name: Resolve latest stable ACE-Step release
+        id: acestep
+        run: |
+          TAG=$(curl -fsSL https://api.github.com/repos/ACE-Music/ACE-Step-1.5/releases/latest | python -c "import json,sys; print(json.load(sys.stdin)['tag_name'])")
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          echo "Using ACE-Step release: $TAG"
+
+      - name: Install latest ACE-Step
+        run: |
+          git clone --depth 1 --branch "${{ steps.acestep.outputs.tag }}" https://github.com/ACE-Music/ACE-Step-1.5.git /tmp/ACE-Step-1.5
+          cd /tmp/ACE-Step-1.5
+          uv sync --no-dev
+          uv run acestep-download --model acestep-v15-turbo
+
+      - name: Start ACE-Step API server
+        run: |
+          cd /tmp/ACE-Step-1.5
+          nohup uv run acestep-api --backend pt --port 8001 > /tmp/acestep-api.log 2>&1 &
+          echo $! > /tmp/acestep-api.pid
+          for i in $(seq 1 180); do
+            if curl -fsS http://127.0.0.1:8001/health >/dev/null; then
+              echo "ACE-Step API is ready"
+              exit 0
+            fi
+            sleep 10
+          done
+          cat /tmp/acestep-api.log
+          exit 1
+
+      - name: Install daily song dependencies
         run: pip install requests
 
-      - name: Generate song with Gemini
+      - name: Generate song with Gemini and ACE-Step
+        env:
+          ACESTEP_URL: http://127.0.0.1:8001
+          ACESTEP_MODEL: acestep-v15-turbo
         run: python daily_song.py
 
-      - name: Publish to GitHub Release
+      - name: Publish MP3 to GitHub Release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -38,27 +82,12 @@ jobs:
           TODAY=$(date +%F)
           TAG="song-$TODAY"
           shopt -s nullglob
-          FILES=(songs/${TODAY}_*)
+          FILES=(songs/${TODAY}_*.mp3)
           if [ ${#FILES[@]} -eq 0 ]; then
-            echo "생성된 파일이 없습니다." >&2
+            echo "생성된 MP3 파일이 없습니다." >&2
             exit 1
           fi
-
-          python - <<'PY' > notes.md
-          import glob, json
-          f = sorted(glob.glob("songs/*.json"))[-1]
-          d = json.load(open(f, encoding="utf-8"))
-          c = d["concept"]
-          print(f"**{c['title']}** — {c.get('mood', '')}")
-          print()
-          print(f"계절: {c.get('season')}  ")
-          print(f"날씨: {c.get('weather')}")
-          print()
-          print("  \n".join(c["lyrics"].splitlines()))
-          PY
-
-          TITLE=$(python -c "import glob,json;print(json.load(open(sorted(glob.glob('songs/*.json'))[-1],encoding='utf-8'))['concept']['title'])")
-
           gh release create "$TAG" "${FILES[@]}" \
-            --title "$TODAY $TITLE" --notes-file notes.md \
+            --title "$TODAY MORO Daily Song" \
+            --notes "Generated with the latest stable ACE-Step release (${{ steps.acestep.outputs.tag }}). MP3 only." \
           || gh release upload "$TAG" "${FILES[@]}" --clobber
