@@ -38,22 +38,19 @@ jobs:
 
       - name: Resolve latest stable ACE-Step release
         id: acestep
-        env:
-          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          RESPONSE=$(curl --retry 3 --retry-delay 2 --retry-all-errors -fsSL \
-            -H "Accept: application/vnd.github+json" \
-            -H "Authorization: Bearer $GH_TOKEN" \
-            -H "X-GitHub-Api-Version: 2022-11-28" \
-            https://api.github.com/repos/ACE-Music/ACE-Step-1.5/releases/latest)
-          TAG=$(printf '%s' "$RESPONSE" | python -c "import json,sys; print(json.load(sys.stdin)['tag_name'])")
+          TAG=$(git ls-remote --tags --refs https://github.com/ACE-Music/ACE-Step-1.5.git \
+            | awk -F/ '{print $NF}' \
+            | grep -E '^v?[0-9]+(\\.[0-9]+)*$' \
+            | sort -V \
+            | tail -n 1)
           if [ -z "$TAG" ]; then
-            echo "ACE-Step 최신 안정 버전 태그를 확인하지 못했습니다." >&2
+            echo "ACE-Step stable version tag could not be found." >&2
             exit 1
           fi
           echo "tag=$TAG" >> "$GITHUB_OUTPUT"
-          echo "Using ACE-Step release: $TAG"
+          echo "Using latest stable ACE-Step tag: $TAG"
 
       - name: Install latest ACE-Step
         run: |
