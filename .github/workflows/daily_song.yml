@@ -57,7 +57,7 @@ jobs:
           git clone --depth 1 --branch "${{ steps.acestep.outputs.tag }}" https://github.com/ACE-Music/ACE-Step-1.5.git /tmp/ACE-Step-1.5
           cd /tmp/ACE-Step-1.5
           uv sync --no-dev
-          uv run acestep-download --model acestep-v15-turbo
+          uv run acestep-download
 
       - name: Start ACE-Step API server
         run: |
