@@ -14,7 +14,7 @@ from pathlib import Path
 import requests
 
 PLACE = os.getenv("SONG_PLACE", "부산")
-LANG = os.getenv("SONG_LANG", "한국어")
+LANG = os.getenv("SONG_LANG", "영어")
 OUT_DIR = Path(os.getenv("SONG_OUT_DIR", "songs"))
 GEMINI_MODEL = os.getenv("GEMINI_MODEL", "gemini-2.5-flash")
 GEMINI_API_BASE = "https://generativelanguage.googleapis.com/v1beta/models"
