@@ -39,7 +39,7 @@ def _extract_json(text: str) -> dict:
         return json.loads(text[start:end + 1])
 
 
-# 1. Gemini: weather research, concept and lyrics
+# 1. Gemini: concept and lyrics (no Google Search)
 def make_concept(today: date) -> dict:
     api_key = os.environ.get("GEMINI_API_KEY")
     if not api_key:
@@ -51,8 +51,8 @@ def make_concept(today: date) -> dict:
     log.info("Gemini 요청 설정: model=%s | endpoint=%s", GEMINI_MODEL, endpoint)
 
     prompt = f"""오늘 날짜는 {today.isoformat()} ({today.strftime('%A')}), 장소는 {PLACE}야.
-반드시 Google Search 도구로 오늘 {PLACE}의 실제 날씨를 조사해. 날짜가 오늘과 맞는지 확인하고, 확인되지 않는 수치는 지어내지 마.
-날씨와 계절을 소재로 완전히 새로운 오리지널 노래를 기획해.
+외부 검색이나 Google Search 도구를 사용하지 마. 실제 날씨를 확인했다고 주장하거나 기온·강수량 등 수치를 지어내지 마.
+오늘의 날짜와 계절감을 바탕으로 완전히 새로운 오리지널 노래를 기획해. weather에는 "실시간 날씨 검색 생략, 계절감 기반"이라고 표시해.
 
 조건:
 - 가사 언어: {LANG}. 날씨를 단순 나열하지 말고 감정과 이야기로 풀어줘.
@@ -67,7 +67,6 @@ JSON 객체만 출력해:
 
     payload = {
         "contents": [{"role": "user", "parts": [{"text": prompt}]}],
-        "tools": [{"google_search": {}}],
         "generationConfig": {"temperature": 0.9, "maxOutputTokens": 5000},
     }
     last_error = None
