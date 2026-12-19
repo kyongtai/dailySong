@@ -1,0 +1,160 @@
+import SwiftUI
+import Foundation
+
+struct ControlStatus: Decodable {
+    var enabled: Bool
+    var schedule: String
+}
+
+struct UsageStats: Decodable {
+    var requests: Int = 0
+    var promptTokens: Int = 0
+    var candidateTokens: Int = 0
+    var lastRequest: String = "기록 없음"
+}
+
+@MainActor
+final class Dashboard: ObservableObject {
+    @Published var enabled = true
+    @Published var schedule = "09:00"
+    @Published var lastRun = "기록 없음"
+    @Published var usage = UsageStats()
+    @Published var message = ""
+    private var timer: Timer?
+
+    private var root: String {
+        let config = FileManager.default.homeDirectoryForCurrentUser
+            .appendingPathComponent(".config/dailysong/repo_path")
+        return (try? String(contentsOf: config, encoding: .utf8).trimmingCharacters(in: .whitespacesAndNewlines))
+            ?? FileManager.default.homeDirectoryForCurrentUser.path + "/Documents/dailySong"
+    }
+    private var control: String { root + "/macos/client-control.sh" }
+
+    init() {
+        refresh()
+        timer = Timer.scheduledTimer(withTimeInterval: 5, repeats: true) { [weak self] _ in
+            Task { @MainActor in self?.refresh() }
+        }
+    }
+
+    @discardableResult
+    func command(_ args: [String]) -> String {
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: "/bin/bash")
+        process.arguments = [control] + args
+        let pipe = Pipe()
+        process.standardOutput = pipe
+        process.standardError = pipe
+        do {
+            try process.run()
+            let data = pipe.fileHandleForReading.readDataToEndOfFile()
+            process.waitUntilExit()
+            return String(data: data, encoding: .utf8) ?? ""
+        } catch {
+            message = error.localizedDescription
+            return ""
+        }
+    }
+
+    func refresh() {
+        let raw = command(["status"])
+        if let data = raw.data(using: .utf8), let value = try? JSONDecoder().decode(ControlStatus.self, from: data) {
+            enabled = value.enabled
+            schedule = value.schedule
+        }
+        let base = URL(fileURLWithPath: root).appendingPathComponent("logs")
+        if let data = try? Data(contentsOf: base.appendingPathComponent("client-state.json")),
+           let obj = try? JSONSerialization.jsonObject(with: data) as? [String: String] {
+            lastRun = obj["last_started"] ?? "기록 없음"
+        }
+        if let data = try? Data(contentsOf: base.appendingPathComponent("gemini-usage.json")),
+           let value = try? JSONDecoder().decode(UsageStats.self, from: data) { usage = value }
+    }
+
+    func setEnabled(_ value: Bool) {
+        _ = command([value ? "enable" : "disable"])
+        refresh()
+    }
+    func setSchedule(_ value: String) {
+        _ = command(["set-time", value])
+        refresh()
+        message = "예약 시간이 저장되었습니다."
+    }
+    func runNow() {
+        _ = command(["run"])
+        message = "수동 생성 작업을 시작했습니다."
+    }
+}
+
+struct ContentView: View {
+    @StateObject private var model = Dashboard()
+    @State private var selectedTime = Calendar.current.date(from: DateComponents(hour: 9, minute: 0)) ?? .now
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 18) {
+            HStack {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("MORO dailySong").font(.title2.bold())
+                    Text(model.enabled ? "자동 실행 켜짐" : "자동 실행 꺼짐")
+                        .foregroundStyle(model.enabled ? .green : .secondary)
+                }
+                Spacer()
+                Toggle("자동 실행", isOn: Binding(get: { model.enabled }, set: { model.setEnabled($0) }))
+                    .toggleStyle(.switch).labelsHidden()
+            }
+            Divider()
+            HStack {
+                Text("예약 시간").font(.headline)
+                Spacer()
+                DatePicker("", selection: $selectedTime, displayedComponents: .hourAndMinute)
+                    .labelsHidden()
+                    .onChange(of: selectedTime) { _, value in
+                        let parts = Calendar.current.dateComponents([.hour, .minute], from: value)
+                        model.setSchedule(String(format: "%02d:%02d", parts.hour ?? 9, parts.minute ?? 0))
+                    }
+            }
+            infoRow("최근 작업 실행", model.lastRun)
+            infoRow("Gemini API 요청 횟수", "\(model.usage.requests)회")
+            infoRow("누적 토큰 사용량", "입력 \(model.usage.promptTokens) / 출력 \(model.usage.candidateTokens)")
+            infoRow("마지막 API 요청", model.usage.lastRequest)
+            Button(action: model.runNow) {
+                Label("지금 1곡 생성", systemImage: "music.note")
+                    .frame(maxWidth: .infinity)
+            }.controlSize(.large).buttonStyle(.borderedProminent)
+            if !model.message.isEmpty {
+                Text(model.message).font(.caption).foregroundStyle(.secondary)
+            }
+            HStack {
+                Spacer()
+                Button("사용량 페이지 열기") {
+                    NSWorkspace.shared.open(URL(string: "https://aistudio.google.com/usage")!)
+                }.buttonStyle(.link)
+            }
+        }
+        .padding(22)
+        .frame(width: 430)
+        .onAppear {
+            let parts = model.schedule.split(separator: ":").compactMap { Int($0) }
+            if parts.count == 2 {
+                selectedTime = Calendar.current.date(from: DateComponents(hour: parts[0], minute: parts[1])) ?? selectedTime
+            }
+        }
+    }
+
+    private func infoRow(_ title: String, _ value: String) -> some View {
+        HStack(alignment: .top) {
+            Text(title).foregroundStyle(.secondary)
+            Spacer()
+            Text(value).multilineTextAlignment(.trailing).lineLimit(2)
+        }.font(.system(size: 13))
+    }
+}
+
+@main
+struct DailySongClientApp: App {
+    var body: some Scene {
+        WindowGroup {
+            ContentView()
+        }.windowResizability(.contentSize)
+    }
+}
