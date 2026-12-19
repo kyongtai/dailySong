@@ -93,6 +93,25 @@ jobs:
             echo "ACE-Step API log file not found."
           fi
 
+      - name: Show ACE-Step server diagnostics
+        if: always()
+        run: |
+          echo "===== ACE-Step API log (last 500 lines) ====="
+          if [ -f /tmp/acestep-api.log ]; then
+            tail -n 500 /tmp/acestep-api.log
+          else
+            echo "ACE-Step API log file not found."
+          fi
+
+      - name: Upload ACE-Step diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: acestep-api-diagnostics
+          path: /tmp/acestep-api.log
+          if-no-files-found: ignore
+          retention-days: 7
+
       - name: Publish MP3 to GitHub Release
         env:
           GH_TOKEN: ${{ github.token }}
