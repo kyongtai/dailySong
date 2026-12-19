@@ -64,3 +64,18 @@ launchctl bootout gui/$(id -u) ~/Library/LaunchAgents/com.moro.daily-song.plist
 ```
 
 다시 등록하려면 `./macos/install.sh`를 실행하세요.
+
+## macOS 클라이언트 앱
+
+`macos/install.sh`를 다시 실행하면 `~/Applications/MORO dailySong.app`을 빌드·설치합니다.
+
+클라이언트 기능:
+- 자동 실행 ON/OFF
+- 매일 예약 시간 변경
+- 최근 작업 시작 일시
+- Gemini 요청 횟수 및 응답의 토큰 사용량 누계
+- 예약과 무관한 즉시 1곡 생성
+
+Gemini API는 잔여 할당량을 공개 API로 제공하지 않으므로, 앱은 API 응답의 usageMetadata를 누적 표시합니다. 실제 한도·잔여량은 Google AI Studio 사용량 페이지에서 확인하세요.
+
+음악 작업 시작 팝업은 클라이언트 앱과 독립적으로 실행됩니다. 기존 팝업이 있으면 이전 팝업 프로세스를 종료하고 새 작업 날짜를 표시합니다.
