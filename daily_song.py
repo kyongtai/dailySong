@@ -43,7 +43,12 @@ def _extract_json(text: str) -> dict:
 def make_concept(today: date) -> dict:
     api_key = os.environ.get("GEMINI_API_KEY")
     if not api_key:
-        raise RuntimeError("GEMINI_API_KEY 환경변수가 설정되지 않았습니다.")
+        raise RuntimeError(
+            f"GEMINI_API_KEY 환경변수가 설정되지 않았습니다. 요청 예정 모델: {GEMINI_MODEL}"
+        )
+
+    endpoint = f"{GEMINI_API_BASE}/{GEMINI_MODEL}:generateContent"
+    log.info("Gemini 요청 설정: model=%s | endpoint=%s", GEMINI_MODEL, endpoint)
 
     prompt = f"""오늘 날짜는 {today.isoformat()} ({today.strftime('%A')}), 장소는 {PLACE}야.
 반드시 Google Search 도구로 오늘 {PLACE}의 실제 날씨를 조사해. 날짜가 오늘과 맞는지 확인하고, 확인되지 않는 수치는 지어내지 마.
@@ -66,32 +71,55 @@ JSON 객체만 출력해:
         "generationConfig": {"temperature": 0.9, "maxOutputTokens": 5000},
     }
     last_error = None
-    for attempt in range(2):
+    max_attempts = 2
+    for attempt in range(1, max_attempts + 1):
+        log.info(
+            "Gemini 생성 시도 %d/%d | model=%s",
+            attempt, max_attempts, GEMINI_MODEL,
+        )
         try:
             response = requests.post(
-                f"{GEMINI_API_BASE}/{GEMINI_MODEL}:generateContent",
+                endpoint,
                 headers={"x-goog-api-key": api_key, "Content-Type": "application/json"},
                 json=payload,
                 timeout=180,
             )
             if not response.ok:
-                raise RuntimeError(f"Gemini API 오류 {response.status_code}: {response.text[:1000]}")
+                request_id = (
+                    response.headers.get("x-request-id")
+                    or response.headers.get("x-goog-request-id")
+                    or "없음"
+                )
+                error_detail = response.text[:1500].replace("\n", " ")
+                raise RuntimeError(
+                    f"Gemini API 오류 | model={GEMINI_MODEL} | "
+                    f"HTTP {response.status_code} | request_id={request_id} | "
+                    f"response={error_detail}"
+                )
             result = response.json()
             parts = ((result.get("candidates") or [{}])[0].get("content") or {}).get("parts") or []
             text = "\n".join(part.get("text", "") for part in parts if part.get("text"))
             if not text.strip():
-                raise RuntimeError("Gemini 응답에 텍스트가 없습니다.")
+                raise RuntimeError(f"Gemini 응답에 텍스트가 없습니다. model={GEMINI_MODEL}")
             concept = _extract_json(text)
             for key in ("title", "style", "lyrics"):
                 if not str(concept.get(key, "")).strip():
-                    raise ValueError(f"Gemini 결과에 {key}가 없습니다.")
+                    raise ValueError(f"Gemini 결과에 {key}가 없습니다. model={GEMINI_MODEL}")
+            log.info("Gemini 생성 성공 | model=%s | attempt=%d/%d", GEMINI_MODEL, attempt, max_attempts)
             return concept
         except Exception as exc:
             last_error = exc
-            log.warning("Gemini 생성 실패(%d/2): %s", attempt + 1, exc)
-            if attempt == 0:
+            log.warning(
+                "Gemini 생성 실패 | model=%s | attempt=%d/%d | error=%s",
+                GEMINI_MODEL, attempt, max_attempts, exc,
+            )
+            if attempt < max_attempts:
+                log.info("Gemini 재시도 대기 3초 | model=%s", GEMINI_MODEL)
                 time.sleep(3)
-    raise RuntimeError(f"Gemini 컨셉 생성 실패: {last_error}")
+    raise RuntimeError(
+        f"Gemini 컨셉 생성 실패 | model={GEMINI_MODEL} | "
+        f"attempts={max_attempts} | last_error={last_error}"
+    )
 
 
 # 2. ACE-Step local API: generate and retrieve an MP3
