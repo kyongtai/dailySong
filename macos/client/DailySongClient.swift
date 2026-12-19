@@ -7,6 +7,7 @@ struct ControlStatus: Decodable {
     var enabled: Bool
     var schedule: String
     var dailyCount: Int = 1
+    var nowCount: Int = 1
 }
 
 struct UsageStats: Decodable {
@@ -21,6 +22,7 @@ final class Dashboard: ObservableObject {
     @Published var enabled = true
     @Published var schedule = "09:00"
     @Published var dailyCount = 1
+    @Published var nowCount = 1
     @Published var lastRun = "기록 없음"
     @Published var usage = UsageStats()
     @Published var message = ""
@@ -68,6 +70,7 @@ final class Dashboard: ObservableObject {
             enabled = value.enabled
             schedule = value.schedule
             dailyCount = min(5, max(1, value.dailyCount))
+            nowCount = min(5, max(1, value.nowCount))
         }
         let base = URL(fileURLWithPath: root).appendingPathComponent("logs")
         if let data = try? Data(contentsOf: base.appendingPathComponent("client-state.json")),
@@ -91,7 +94,12 @@ final class Dashboard: ObservableObject {
     func setDailyCount(_ value: Int) {
         _ = command(["set-count", String(value)])
         refresh()
-        message = "하루 생성 개수가 저장되었습니다."
+        message = "예약 생성 개수가 저장되었습니다."
+    }
+    func setNowCount(_ value: Int) {
+        _ = command(["set-now-count", String(value)])
+        refresh()
+        message = "지금 생성 개수가 저장되었습니다."
     }
     func setSchedule(_ value: String) {
         _ = command(["set-time", value])
@@ -138,9 +146,15 @@ struct ContentView: View {
                     }
             }
             HStack {
-                Text("하루 생성 개수").font(.headline)
+                Text("예약 생성 개수").font(.headline)
                 Spacer()
                 Stepper("\(model.dailyCount)곡", value: Binding(get: { model.dailyCount }, set: { model.setDailyCount($0) }), in: 1...5)
+                    .frame(width: 130)
+            }
+            HStack {
+                Text("지금 생성 개수").font(.headline)
+                Spacer()
+                Stepper("\(model.nowCount)곡", value: Binding(get: { model.nowCount }, set: { model.setNowCount($0) }), in: 1...5)
                     .frame(width: 130)
             }
             Text("2곡 이상이면 곡 생성이 끝날 때마다 다음 곡까지 10분 대기합니다.").font(.caption).foregroundStyle(.secondary)
@@ -167,7 +181,7 @@ struct ContentView: View {
                         Text("음악 생성 중...")
                     }.frame(maxWidth: .infinity)
                 } else {
-                    Label("지금 \(model.dailyCount)곡 생성", systemImage: "music.note")
+                    Label("지금 생성", systemImage: "music.note")
                         .frame(maxWidth: .infinity)
                 }
             }
