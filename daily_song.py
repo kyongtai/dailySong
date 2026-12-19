@@ -53,6 +53,22 @@ def get_korean_season(today: date) -> str:
 
 
 # 1. Gemini: concept and lyrics (no Google Search)
+def record_gemini_usage(result: dict) -> None:
+    """Persist aggregate Gemini usage for the desktop dashboard."""
+    usage_file = Path(__file__).resolve().parent / "logs" / "gemini-usage.json"
+    usage_file.parent.mkdir(parents=True, exist_ok=True)
+    try:
+        current = json.loads(usage_file.read_text(encoding="utf-8")) if usage_file.exists() else {}
+    except (OSError, json.JSONDecodeError):
+        current = {}
+    meta = result.get("usageMetadata") or {}
+    current["requests"] = int(current.get("requests", 0)) + 1
+    current["promptTokens"] = int(current.get("promptTokens", 0)) + int(meta.get("promptTokenCount", 0))
+    current["candidateTokens"] = int(current.get("candidateTokens", 0)) + int(meta.get("candidatesTokenCount", 0))
+    current["lastRequest"] = datetime.now(ZoneInfo("Asia/Seoul")).strftime("%Y-%m-%d %H:%M:%S")
+    usage_file.write_text(json.dumps(current, ensure_ascii=False, indent=2), encoding="utf-8")
+
+
 def make_concept(today: date) -> dict:
     api_key = os.environ.get("GEMINI_API_KEY")
     if not api_key:
@@ -111,6 +127,7 @@ JSON 객체만 출력해:
                     f"response={error_detail}"
                 )
             result = response.json()
+            record_gemini_usage(result)
             parts = ((result.get("candidates") or [{}])[0].get("content") or {}).get("parts") or []
             text = "\n".join(part.get("text", "") for part in parts if part.get("text"))
             if not text.strip():
