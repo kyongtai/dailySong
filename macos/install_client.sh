@@ -7,7 +7,7 @@ if [[ "$(uname -s)" != "Darwin" ]]; then
   echo "macOS 전용 설치 스크립트입니다." >&2
   exit 1
 fi
-swiftc "$ROOT/macos/client/DailySongClient.swift" -o "$APP/Contents/MacOS/DailySongClient" -framework SwiftUI -framework AppKit
+swiftc -parse-as-library "$ROOT/macos/client/DailySongClient.swift" -o "$APP/Contents/MacOS/DailySongClient" -framework SwiftUI -framework AppKit
 cp "$ROOT/macos/client/Info.plist" "$APP/Contents/Info.plist"
 printf '%s' "$ROOT" > "$HOME/.config/dailysong/repo_path"
 chmod +x "$ROOT/macos/run_daily.sh" "$ROOT/macos/show-popup.sh" "$ROOT/macos/client-control.sh"
