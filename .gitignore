@@ -1,0 +1,9 @@
+# Local credentials and runtime files
+.env
+.venv/
+logs/
+.daily-song.lock/
+.acestep-api.pid
+
+# Generated audio is published to GitHub Releases
+songs/*.mp3
