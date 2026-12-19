@@ -1,0 +1,114 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+ACE_DIR="$HOME/.dailySong/ACE-Step-1.5"
+LOG_DIR="$ROOT/logs"
+mkdir -p "$LOG_DIR"
+
+# Keep the Mac awake only while this job is running.
+if [[ "${DAILYSONG_CAFFEINATED:-0}" != "1" ]] && command -v caffeinate >/dev/null 2>&1; then
+  export DAILYSONG_CAFFEINATED=1
+  exec caffeinate -dimsu /bin/bash "$0" "$@"
+fi
+
+exec 9>"$ROOT/.daily-song.lock"
+if ! /usr/bin/flock -n 9 2>/dev/null; then
+  echo "$(date) Another dailySong job is already running; skipping."
+  exit 0
+fi
+
+export PATH="$HOME/.local/bin:$HOME/.cargo/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin"
+export TZ=Asia/Seoul
+export SONG_PLACE="${SONG_PLACE:-부산}"
+export ACESTEP_URL=http://127.0.0.1:8001
+export ACESTEP_MODEL=acestep-v15-turbo
+export ACESTEP_LM_BACKEND=mlx
+export TOKENIZERS_PARALLELISM=false
+
+if [[ ! -f "$ROOT/.env" ]]; then
+  echo "Missing $ROOT/.env; run macos/install.sh and set GEMINI_API_KEY." >&2
+  exit 1
+fi
+set -a
+# shellcheck disable=SC1091
+source "$ROOT/.env"
+set +a
+
+if [[ -z "${GEMINI_API_KEY:-}" ]]; then
+  echo "GEMINI_API_KEY is empty in $ROOT/.env" >&2
+  exit 1
+fi
+if ! command -v gh >/dev/null 2>&1; then
+  echo "GitHub CLI(gh)가 없습니다. brew install gh 로 설치하세요." >&2
+  exit 1
+fi
+gh auth status >/dev/null
+
+if [[ ! -x "$ROOT/.venv/bin/python" ]]; then
+  echo "dailySong Python 가상환경이 없습니다. macos/install.sh를 다시 실행하세요." >&2
+  exit 1
+fi
+if [[ ! -x "$ACE_DIR/.venv/bin/python" ]]; then
+  echo "ACE-Step 설치가 없습니다. macos/install.sh를 다시 실행하세요." >&2
+  exit 1
+fi
+
+SERVER_STARTED=0
+if ! curl -fsS "$ACESTEP_URL/health" >/dev/null 2>&1; then
+  echo "$(date) Starting ACE-Step MLX API..."
+  (
+    cd "$ACE_DIR"
+    export ACESTEP_LM_BACKEND=mlx
+    export ACESTEP_INIT_LLM=auto
+    export TOKENIZERS_PARALLELISM=false
+    nohup uv run --no-sync acestep-api --host 127.0.0.1 --port 8001 \
+      >> "$LOG_DIR/acestep-api.log" 2>&1 &
+    echo $! > "$ROOT/.acestep-api.pid"
+  )
+  SERVER_STARTED=1
+fi
+
+cleanup() {
+  if [[ "$SERVER_STARTED" == "1" && -f "$ROOT/.acestep-api.pid" ]]; then
+    PID="$(cat "$ROOT/.acestep-api.pid")"
+    kill "$PID" >/dev/null 2>&1 || true
+    rm -f "$ROOT/.acestep-api.pid"
+  fi
+}
+trap cleanup EXIT
+
+READY=0
+for _ in $(seq 1 180); do
+  if curl -fsS "$ACESTEP_URL/health" >/dev/null 2>&1; then
+    READY=1
+    break
+  fi
+  sleep 10
+done
+if [[ "$READY" != "1" ]]; then
+  echo "ACE-Step API did not become ready. Check $LOG_DIR/acestep-api.log" >&2
+  exit 1
+fi
+
+cd "$ROOT"
+"$ROOT/.venv/bin/python" daily_song.py
+
+TODAY="$(date +%F)"
+shopt -s nullglob
+FILES=("$ROOT"/songs/"$TODAY"_*.mp3)
+if [[ "${#FILES[@]}" -eq 0 ]]; then
+  echo "오늘 생성된 MP3가 없습니다." >&2
+  exit 1
+fi
+
+TAG="song-$TODAY"
+if gh release view "$TAG" >/dev/null 2>&1; then
+  gh release upload "$TAG" "${FILES[@]}" --clobber
+else
+  gh release create "$TAG" "${FILES[@]}" \
+    --title "$TODAY MORO Daily Song" \
+    --notes "Generated locally on Apple Silicon with ACE-Step MLX. MP3 only."
+fi
+
+echo "$(date) Daily song completed and published: $TAG"
