@@ -252,7 +252,12 @@ def main() -> int:
     log.info("곡: %s | %s | %s", concept["title"], concept.get("mood", ""), concept["style"])
 
     wait_for_acestep()
-    output_path = OUT_DIR / f"{today.isoformat()}_{safe_name(concept['title'])}.mp3"
+    base_path = OUT_DIR / f"{today.isoformat()}_{safe_name(concept['title'])}"
+    output_path = Path(str(base_path) + ".mp3")
+    suffix = 2
+    while output_path.exists():
+        output_path = Path(f"{base_path}-{suffix:02d}.mp3")
+        suffix += 1
     acestep_generate(concept, output_path)
     return 0
 
