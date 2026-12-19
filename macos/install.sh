@@ -23,7 +23,7 @@ if ! command -v uv >/dev/null 2>&1; then
   export PATH="$HOME/.local/bin:$HOME/.cargo/bin:$PATH"
 fi
 
-mkdir -p "$ACE_HOME" "$ROOT/logs" "$HOME/Library/LaunchAgents"
+mkdir -p "$ACE_HOME" "$ROOT/logs" "$HOME/Library/LaunchAgents" "$HOME/.config/dailysong" "$HOME/Applications"
 
 if [[ ! -d "$ACE_DIR/.git" ]]; then
   echo "ACE-Step 저장소 내려받는 중..."
@@ -96,6 +96,15 @@ cat > "$PLIST" <<PLIST_EOF
 </dict>
 </plist>
 PLIST_EOF
+
+# Build and install the native SwiftUI client.
+echo "MORO dailySong 클라이언트 앱 빌드 중..."
+APP="$HOME/Applications/MORO dailySong.app"
+mkdir -p "$APP/Contents/MacOS"
+swiftc "$ROOT/macos/client/DailySongClient.swift" -o "$APP/Contents/MacOS/DailySongClient" -framework SwiftUI -framework AppKit
+cp "$ROOT/macos/client/Info.plist" "$APP/Contents/Info.plist"
+printf '%s' "$ROOT" > "$HOME/.config/dailysong/repo_path"
+chmod +x "$ROOT/macos/run_daily.sh" "$ROOT/macos/show-popup.sh" "$ROOT/macos/client-control.sh"
 
 plutil -lint "$PLIST"
 UID_NOW="$(id -u)"
