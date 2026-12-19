@@ -108,6 +108,8 @@ chmod +x "$ROOT/macos/run_daily.sh" "$ROOT/macos/show-popup.sh" "$ROOT/macos/cli
 
 plutil -lint "$PLIST"
 UID_NOW="$(id -u)"
+rm -f "$HOME/.config/dailysong/disabled"
+launchctl enable "gui/$UID_NOW/$LABEL"
 launchctl bootout "gui/$UID_NOW" "$PLIST" >/dev/null 2>&1 || true
 launchctl bootstrap "gui/$UID_NOW" "$PLIST"
 
