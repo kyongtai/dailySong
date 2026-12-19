@@ -83,6 +83,16 @@ jobs:
           ACESTEP_MODEL: acestep-v15-turbo
         run: python daily_song.py
 
+      - name: Show ACE-Step server diagnostics on failure
+        if: failure()
+        run: |
+          echo "===== ACE-Step API log (last 250 lines) ====="
+          if [ -f /tmp/acestep-api.log ]; then
+            tail -n 250 /tmp/acestep-api.log
+          else
+            echo "ACE-Step API log file not found."
+          fi
+
       - name: Publish MP3 to GitHub Release
         env:
           GH_TOKEN: ${{ github.token }}
