@@ -2,7 +2,7 @@
 set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 APP="$HOME/Applications/MORO dailySong.app"
-mkdir -p "$APP/Contents/MacOS" "$HOME/.config/dailysong" "$HOME/Applications"
+mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources" "$HOME/.config/dailysong" "$HOME/Applications"
 if [[ "$(uname -s)" != "Darwin" ]]; then
   echo "macOS 전용 설치 스크립트입니다." >&2
   exit 1
