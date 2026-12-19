@@ -1,8 +1,6 @@
 name: daily-song
 
 on:
-  schedule:
-    - cron: "0 0 * * *" # UTC 00:00 = 한국시간 09:00
   workflow_dispatch:
 
 permissions:
