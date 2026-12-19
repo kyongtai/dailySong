@@ -22,6 +22,8 @@ final class Dashboard: ObservableObject {
     @Published var lastRun = "기록 없음"
     @Published var usage = UsageStats()
     @Published var message = ""
+    @Published var isRunning = false
+    @Published var runResult = "기록 없음"
     private var timer: Timer?
 
     private var root: String {
@@ -68,6 +70,12 @@ final class Dashboard: ObservableObject {
         if let data = try? Data(contentsOf: base.appendingPathComponent("client-state.json")),
            let obj = try? JSONSerialization.jsonObject(with: data) as? [String: String] {
             lastRun = obj["last_started"] ?? "기록 없음"
+            runResult = obj["last_result"] ?? "기록 없음"
+        }
+        let lockPath = URL(fileURLWithPath: root).appendingPathComponent(".daily-song.lock").path
+        isRunning = FileManager.default.fileExists(atPath: lockPath)
+        if !isRunning && runResult == "실행 중" {
+            runResult = "상태 확인 필요"
         }
         if let data = try? Data(contentsOf: base.appendingPathComponent("gemini-usage.json")),
            let value = try? JSONDecoder().decode(UsageStats.self, from: data) { usage = value }
@@ -83,8 +91,14 @@ final class Dashboard: ObservableObject {
         message = "예약 시간이 저장되었습니다."
     }
     func runNow() {
+        refresh()
+        guard !isRunning else {
+            message = "이미 음악을 생성하고 있습니다."
+            return
+        }
         _ = command(["run"])
         message = "수동 생성 작업을 시작했습니다."
+        refresh()
     }
 }
 
@@ -116,13 +130,35 @@ struct ContentView: View {
                     }
             }
             infoRow("최근 작업 실행", model.lastRun)
+            HStack {
+                Text("생성 상태").foregroundStyle(.secondary)
+                Spacer()
+                if model.isRunning {
+                    ProgressView().controlSize(.small)
+                    Text("생성 중").foregroundStyle(.orange).fontWeight(.semibold)
+                } else {
+                    Text(model.runResult)
+                        .foregroundStyle(model.runResult == "완료" ? .green : .secondary)
+                        .fontWeight(.medium)
+                }
+            }.font(.system(size: 13))
             infoRow("Gemini API 요청 횟수", "\(model.usage.requests)회")
             infoRow("누적 토큰 사용량", "입력 \(model.usage.promptTokens) / 출력 \(model.usage.candidateTokens)")
             infoRow("마지막 API 요청", model.usage.lastRequest)
             Button(action: model.runNow) {
-                Label("지금 1곡 생성", systemImage: "music.note")
-                    .frame(maxWidth: .infinity)
-            }.controlSize(.large).buttonStyle(.borderedProminent)
+                if model.isRunning {
+                    HStack {
+                        ProgressView().controlSize(.small)
+                        Text("음악 생성 중...")
+                    }.frame(maxWidth: .infinity)
+                } else {
+                    Label("지금 1곡 생성", systemImage: "music.note")
+                        .frame(maxWidth: .infinity)
+                }
+            }
+            .disabled(model.isRunning)
+            .controlSize(.large)
+            .buttonStyle(.borderedProminent)
             if !model.message.isEmpty {
                 Text(model.message).font(.caption).foregroundStyle(.secondary)
             }
