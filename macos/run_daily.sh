@@ -19,7 +19,11 @@ if ! mkdir "$LOCK_DIR" 2>/dev/null; then
 fi
 
 SERVER_STARTED=0
+RUN_RESULT="실행 중"
 cleanup() {
+  if [[ "$RUN_RESULT" != "완료" && -n "${STARTED_AT:-}" ]]; then
+    printf '{"last_started":"%s","last_result":"실패 또는 중단"}\n' "$STARTED_AT" > "$ROOT/logs/client-state.json"
+  fi
   if [[ "$SERVER_STARTED" == "1" && -f "$ROOT/.acestep-api.pid" ]]; then
     PID="$(cat "$ROOT/.acestep-api.pid")"
     kill "$PID" >/dev/null 2>&1 || true
@@ -119,4 +123,5 @@ else
 fi
 
 echo "$(date) Daily song completed and published: $TAG"
+RUN_RESULT="완료"
 printf '{"last_started":"%s","last_result":"완료"}\n' "$STARTED_AT" > "$ROOT/logs/client-state.json"
