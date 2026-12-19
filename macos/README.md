@@ -67,7 +67,7 @@ launchctl bootout gui/$(id -u) ~/Library/LaunchAgents/com.moro.daily-song.plist
 
 ## macOS 클라이언트 앱
 
-`macos/install.sh`를 다시 실행하면 `~/Applications/MORO dailySong.app`을 빌드·설치합니다.
+기존 설치를 유지한 채 저장소를 업데이트한 뒤 `./macos/install_client.sh`를 실행하면 `~/Applications/MORO dailySong.app`만 빌드·설치합니다. 전체 `install.sh`를 다시 실행할 필요는 없습니다.
 
 클라이언트 기능:
 - 자동 실행 ON/OFF
