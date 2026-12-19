@@ -17,7 +17,9 @@ case "$ACTION" in
     [[ -f "$DISABLED" ]] && enabled=false
     hour=$(/usr/libexec/PlistBuddy -c 'Print :StartCalendarInterval:Hour' "$PLIST" 2>/dev/null || echo 9)
     minute=$(/usr/libexec/PlistBuddy -c 'Print :StartCalendarInterval:Minute' "$PLIST" 2>/dev/null || echo 0)
-    printf '{"enabled":%s,"schedule":"%02d:%02d"}\n' "$enabled" "$hour" "$minute"
+    daily_count="$(cat "$HOME/.config/dailysong/daily-count" 2>/dev/null || echo 1)"
+    [[ "$daily_count" =~ ^[1-5]$ ]] || daily_count=1
+    printf '{"enabled":%s,"schedule":"%02d:%02d","dailyCount":%s}\n' "$enabled" "$hour" "$minute" "$daily_count"
     ;;
   enable)
     rm -f "$DISABLED"
@@ -38,10 +40,14 @@ case "$ACTION" in
     /usr/libexec/PlistBuddy -c "Set :StartCalendarInterval:Minute ${BASH_REMATCH[2]}" "$PLIST"
     if [[ "$was_enabled" == true ]]; then launchctl bootstrap "gui/$(id -u)" "$PLIST"; fi
     ;;
+  set-count)
+    [[ "${2:-}" =~ ^[1-5]$ ]] || { echo "생성 개수는 1~5 사이 정수" >&2; exit 2; }
+    printf '%s\n' "$2" > "$HOME/.config/dailysong/daily-count"
+    ;;
   run)
     nohup /bin/bash "$ROOT/macos/run_daily.sh" --force >> "$ROOT/logs/manual-run.log" 2>&1 </dev/null &
     ;;
   *)
-    echo "Usage: $0 {status|enable|disable|set-time HH:MM|run}" >&2; exit 2
+    echo "Usage: $0 {status|enable|disable|set-time HH:MM|set-count 1-5|run}" >&2; exit 2
     ;;
 esac
