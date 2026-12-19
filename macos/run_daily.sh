@@ -103,8 +103,12 @@ if [[ "$READY" != "1" ]]; then
 fi
 
 cd "$ROOT"
-DAILY_COUNT_FILE="$HOME/.config/dailysong/daily-count"
-DAILY_COUNT="$(cat "$DAILY_COUNT_FILE" 2>/dev/null || echo 1)"
+if [[ -n "${DAILYSONG_RUN_COUNT:-}" ]]; then
+  DAILY_COUNT="$DAILYSONG_RUN_COUNT"
+else
+  DAILY_COUNT_FILE="$HOME/.config/dailysong/daily-count"
+  DAILY_COUNT="$(cat "$DAILY_COUNT_FILE" 2>/dev/null || echo 1)"
+fi
 if ! [[ "$DAILY_COUNT" =~ ^[1-5]$ ]]; then DAILY_COUNT=1; fi
 for ((SONG_INDEX=1; SONG_INDEX<=DAILY_COUNT; SONG_INDEX++)); do
   echo "$(date) Generating song $SONG_INDEX/$DAILY_COUNT"
