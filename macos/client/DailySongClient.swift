@@ -6,6 +6,7 @@ import Combine
 struct ControlStatus: Decodable {
     var enabled: Bool
     var schedule: String
+    var dailyCount: Int = 1
 }
 
 struct UsageStats: Decodable {
@@ -19,6 +20,7 @@ struct UsageStats: Decodable {
 final class Dashboard: ObservableObject {
     @Published var enabled = true
     @Published var schedule = "09:00"
+    @Published var dailyCount = 1
     @Published var lastRun = "기록 없음"
     @Published var usage = UsageStats()
     @Published var message = ""
@@ -65,6 +67,7 @@ final class Dashboard: ObservableObject {
         if let data = raw.data(using: .utf8), let value = try? JSONDecoder().decode(ControlStatus.self, from: data) {
             enabled = value.enabled
             schedule = value.schedule
+            dailyCount = min(5, max(1, value.dailyCount))
         }
         let base = URL(fileURLWithPath: root).appendingPathComponent("logs")
         if let data = try? Data(contentsOf: base.appendingPathComponent("client-state.json")),
@@ -84,6 +87,11 @@ final class Dashboard: ObservableObject {
     func setEnabled(_ value: Bool) {
         _ = command([value ? "enable" : "disable"])
         refresh()
+    }
+    func setDailyCount(_ value: Int) {
+        _ = command(["set-count", String(value)])
+        refresh()
+        message = "하루 생성 개수가 저장되었습니다."
     }
     func setSchedule(_ value: String) {
         _ = command(["set-time", value])
@@ -129,6 +137,13 @@ struct ContentView: View {
                         model.setSchedule(String(format: "%02d:%02d", parts.hour ?? 9, parts.minute ?? 0))
                     }
             }
+            HStack {
+                Text("하루 생성 개수").font(.headline)
+                Spacer()
+                Stepper("\(model.dailyCount)곡", value: Binding(get: { model.dailyCount }, set: { model.setDailyCount($0) }), in: 1...5)
+                    .frame(width: 130)
+            }
+            Text("2곡 이상이면 곡 생성이 끝날 때마다 다음 곡까지 10분 대기합니다.").font(.caption).foregroundStyle(.secondary)
             infoRow("최근 작업 실행", model.lastRun)
             HStack {
                 Text("생성 상태").foregroundStyle(.secondary)
@@ -152,7 +167,7 @@ struct ContentView: View {
                         Text("음악 생성 중...")
                     }.frame(maxWidth: .infinity)
                 } else {
-                    Label("지금 1곡 생성", systemImage: "music.note")
+                    Label("지금 \(model.dailyCount)곡 생성", systemImage: "music.note")
                         .frame(maxWidth: .infinity)
                 }
             }
