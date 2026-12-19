@@ -9,7 +9,7 @@ mkdir -p "$LOG_DIR"
 # Keep the Mac awake only while this job is running.
 if [[ "${DAILYSONG_CAFFEINATED:-0}" != "1" ]] && command -v caffeinate >/dev/null 2>&1; then
   export DAILYSONG_CAFFEINATED=1
-  exec caffeinate -dimsu /bin/bash "$0" "$@"
+  exec caffeinate -imsu /bin/bash "$0" "$@"
 fi
 
 LOCK_DIR="$ROOT/.daily-song.lock"
