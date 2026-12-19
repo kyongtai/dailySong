@@ -103,7 +103,17 @@ if [[ "$READY" != "1" ]]; then
 fi
 
 cd "$ROOT"
-"$ROOT/.venv/bin/python" daily_song.py "$@"
+DAILY_COUNT_FILE="$HOME/.config/dailysong/daily-count"
+DAILY_COUNT="$(cat "$DAILY_COUNT_FILE" 2>/dev/null || echo 1)"
+if ! [[ "$DAILY_COUNT" =~ ^[1-5]$ ]]; then DAILY_COUNT=1; fi
+for ((SONG_INDEX=1; SONG_INDEX<=DAILY_COUNT; SONG_INDEX++)); do
+  echo "$(date) Generating song $SONG_INDEX/$DAILY_COUNT"
+  "$ROOT/.venv/bin/python" daily_song.py --force
+  if (( SONG_INDEX < DAILY_COUNT )); then
+    echo "$(date) Waiting 10 minutes before next song..."
+    sleep 600
+  fi
+done
 
 TODAY="$(date +%F)"
 shopt -s nullglob
