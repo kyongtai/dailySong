@@ -80,15 +80,17 @@ def make_concept(today: date) -> dict:
     season = get_korean_season(today)
     log.info("Gemini 요청 설정: model=%s | endpoint=%s | season=%s", GEMINI_MODEL, endpoint, season)
 
-    prompt = f"""오늘 날짜는 {today.isoformat()} ({today.strftime('%A')}), 한국 기준 계절은 {season}, 장소는 {PLACE}야.
+    prompt = f"""오늘 날짜는 {today.isoformat()} ({today.strftime('%A')}), 한국 기준 계절은 {season}이야.
+창작 참고 장소는 {PLACE}지만, 장소를 노래의 중심 소재로 삼을 필요는 없어. 장소는 이야기에 자연스럽게 어울릴 때만 활용해.
 계절은 위에 지정된 값을 그대로 사용하고 임의로 바꾸지 마.
 외부 검색이나 Google Search 도구를 사용하지 마. 실제 날씨를 확인했다고 주장하거나 기온·강수량 등 수치를 지어내지 마.
 오늘의 날짜와 계절감을 바탕으로 완전히 새로운 오리지널 노래를 기획해. weather에는 "실시간 날씨 검색 생략, 계절감 기반"이라고 표시해.
 
 조건:
 - 가사 언어: {LANG}. 날씨를 단순 나열하지 말고 감정과 이야기로 풀어줘.
-- 매일 다른 장르·분위기·템포·악기를 선택해.
+- 매일 다른 장르·분위기·템포·악기를 선택해. 최근 곡과 비슷한 콘셉트나 제목 패턴을 반복하지 마.
 - MORO 방향: Soul, Jazz, Lo-fi Hop, Groove Pop을 다양하게 조합하고 필요하면 자연스러운 랩 파트도 넣어.
+- 곡 제목은 매번 독창적이고 기억하기 쉽게 만들어. 도시명·지역명(예: Busan)을 제목 앞에 습관적으로 붙이지 마. 장소가 곡의 핵심 이야기일 때만 제목에 포함해.
 - [Verse 1] [Pre-Chorus] [Chorus] [Verse 2] [Bridge] [Final Chorus] 등 구조 태그를 사용해 2~3분 분량으로 작성해.
 - 기존 곡 가사나 실존 아티스트 이름은 쓰지 마.
 - style은 영어 태그로 장르, 분위기, BPM, 악기, 보컬 스타일을 200자 이내로 작성해.
@@ -120,7 +122,7 @@ JSON 객체만 출력해:
                     or response.headers.get("x-goog-request-id")
                     or "없음"
                 )
-                error_detail = response.text[:1500].replace("\n", " ")
+                error_detail = response.text[:1500].replace("\\n", " ")
                 raise RuntimeError(
                     f"Gemini API 오류 | model={GEMINI_MODEL} | "
                     f"HTTP {response.status_code} | request_id={request_id} | "
@@ -129,7 +131,7 @@ JSON 객체만 출력해:
             result = response.json()
             record_gemini_usage(result)
             parts = ((result.get("candidates") or [{}])[0].get("content") or {}).get("parts") or []
-            text = "\n".join(part.get("text", "") for part in parts if part.get("text"))
+            text = "\\n".join(part.get("text", "") for part in parts if part.get("text"))
             if not text.strip():
                 raise RuntimeError(f"Gemini 응답에 텍스트가 없습니다. model={GEMINI_MODEL}")
             concept = _extract_json(text)
@@ -231,7 +233,7 @@ def acestep_generate(concept: dict, output_path: Path) -> None:
 
 
 def safe_name(value: str) -> str:
-    return re.sub(r'[\\/:*?"<>|\s]+', "_", value).strip("_")[:50] or "song"
+    return re.sub(r'[\\/:*?"<>|\\s]+', "_", value).strip("_")[:50] or "song"
 
 
 def main() -> int:
