@@ -8,7 +8,8 @@ import re
 import subprocess
 import sys
 import time
-from datetime import date
+from datetime import date, datetime
+from zoneinfo import ZoneInfo
 from pathlib import Path
 
 import requests
@@ -39,6 +40,18 @@ def _extract_json(text: str) -> dict:
         return json.loads(text[start:end + 1])
 
 
+def get_korean_season(today: date) -> str:
+    """Return a deterministic four-season label using Korea's calendar months."""
+    month = today.month
+    if month in (3, 4, 5):
+        return "Spring"
+    if month in (6, 7, 8):
+        return "Summer"
+    if month in (9, 10, 11):
+        return "Autumn"
+    return "Winter"
+
+
 # 1. Gemini: concept and lyrics (no Google Search)
 def make_concept(today: date) -> dict:
     api_key = os.environ.get("GEMINI_API_KEY")
@@ -48,9 +61,11 @@ def make_concept(today: date) -> dict:
         )
 
     endpoint = f"{GEMINI_API_BASE}/{GEMINI_MODEL}:generateContent"
-    log.info("Gemini 요청 설정: model=%s | endpoint=%s", GEMINI_MODEL, endpoint)
+    season = get_korean_season(today)
+    log.info("Gemini 요청 설정: model=%s | endpoint=%s | season=%s", GEMINI_MODEL, endpoint, season)
 
-    prompt = f"""오늘 날짜는 {today.isoformat()} ({today.strftime('%A')}), 장소는 {PLACE}야.
+    prompt = f"""오늘 날짜는 {today.isoformat()} ({today.strftime('%A')}), 한국 기준 계절은 {season}, 장소는 {PLACE}야.
+계절은 위에 지정된 값을 그대로 사용하고 임의로 바꾸지 마.
 외부 검색이나 Google Search 도구를 사용하지 마. 실제 날씨를 확인했다고 주장하거나 기온·강수량 등 수치를 지어내지 마.
 오늘의 날짜와 계절감을 바탕으로 완전히 새로운 오리지널 노래를 기획해. weather에는 "실시간 날씨 검색 생략, 계절감 기반"이라고 표시해.
 
@@ -208,7 +223,7 @@ def main() -> int:
     args = parser.parse_args()
 
     OUT_DIR.mkdir(parents=True, exist_ok=True)
-    today = date.today()
+    today = datetime.now(ZoneInfo("Asia/Seoul")).date()
     if not args.force and any(OUT_DIR.glob(f"{today.isoformat()}_*.mp3")):
         log.info("오늘 MP3가 이미 있어 건너뜁니다. (--force 로 재생성)")
         return 0
