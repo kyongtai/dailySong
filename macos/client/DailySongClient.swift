@@ -110,7 +110,7 @@ struct ContentView: View {
                 Spacer()
                 DatePicker("", selection: $selectedTime, displayedComponents: .hourAndMinute)
                     .labelsHidden()
-                    .onChange(of: selectedTime) { _, value in
+                    .onChange(of: selectedTime) { value in
                         let parts = Calendar.current.dateComponents([.hour, .minute], from: value)
                         model.setSchedule(String(format: "%02d:%02d", parts.hour ?? 9, parts.minute ?? 0))
                     }
