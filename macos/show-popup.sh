@@ -14,4 +14,9 @@ on run argv
   display dialog "MORO 음악 생성 작업이 시작되었습니다.\n작업 날짜: " & jobDate buttons {"확인"} default button "확인" with title "dailySong 작업 시작" giving up after 86400
 end run
 APPLESCRIPT
-echo $! > "$PIDFILE"
+POPUP_PID=$!
+echo "$POPUP_PID" > "$PIDFILE"
+wait "$POPUP_PID" || true
+if [[ "$(cat "$PIDFILE" 2>/dev/null || true)" == "$POPUP_PID" ]]; then
+  rm -f "$PIDFILE"
+fi
