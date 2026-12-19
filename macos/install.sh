@@ -32,7 +32,7 @@ fi
 
 echo "ACE-Step 최신 안정 버전 확인 중..."
 git -C "$ACE_DIR" fetch --tags --quiet
-TAG="$(git -C "$ACE_DIR" tag --list | grep -E '^v?[0-9]+(\\.[0-9]+)*$' | sort -V | tail -n 1)"
+TAG="$(git -C "$ACE_DIR" tag --list | grep -E '^v?[0-9]+([.][0-9]+)*$' | sort -V | tail -n 1)"
 if [[ -z "$TAG" ]]; then
   echo "ACE-Step 안정 버전 태그를 찾지 못했습니다." >&2
   exit 1
