@@ -29,6 +29,12 @@ cleanup() {
 }
 trap cleanup EXIT
 
+STARTED_AT="$(TZ=Asia/Seoul date '+%Y-%m-%d %H:%M:%S')"
+printf '{"last_started":"%s","last_result":"실행 중"}\n' "$STARTED_AT" > "$ROOT/logs/client-state.json"
+if [[ -x "$ROOT/macos/show-popup.sh" ]]; then
+  "$ROOT/macos/show-popup.sh" "$(TZ=Asia/Seoul date '+%Y-%m-%d')" >/dev/null 2>&1 &
+fi
+
 export PATH="$HOME/.local/bin:$HOME/.cargo/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin"
 export TZ=Asia/Seoul
 export SONG_PLACE="${SONG_PLACE:-부산}"
@@ -93,7 +99,7 @@ if [[ "$READY" != "1" ]]; then
 fi
 
 cd "$ROOT"
-"$ROOT/.venv/bin/python" daily_song.py
+"$ROOT/.venv/bin/python" daily_song.py "$@"
 
 TODAY="$(date +%F)"
 shopt -s nullglob
@@ -113,3 +119,4 @@ else
 fi
 
 echo "$(date) Daily song completed and published: $TAG"
+printf '{"last_started":"%s","last_result":"완료"}\n' "$STARTED_AT" > "$ROOT/logs/client-state.json"
