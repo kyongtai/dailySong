@@ -12,11 +12,22 @@ if [[ "${DAILYSONG_CAFFEINATED:-0}" != "1" ]] && command -v caffeinate >/dev/nul
   exec caffeinate -dimsu /bin/bash "$0" "$@"
 fi
 
-exec 9>"$ROOT/.daily-song.lock"
-if ! /usr/bin/flock -n 9 2>/dev/null; then
+LOCK_DIR="$ROOT/.daily-song.lock"
+if ! mkdir "$LOCK_DIR" 2>/dev/null; then
   echo "$(date) Another dailySong job is already running; skipping."
   exit 0
 fi
+
+SERVER_STARTED=0
+cleanup() {
+  if [[ "$SERVER_STARTED" == "1" && -f "$ROOT/.acestep-api.pid" ]]; then
+    PID="$(cat "$ROOT/.acestep-api.pid")"
+    kill "$PID" >/dev/null 2>&1 || true
+    rm -f "$ROOT/.acestep-api.pid"
+  fi
+  rmdir "$LOCK_DIR" >/dev/null 2>&1 || true
+}
+trap cleanup EXIT
 
 export PATH="$HOME/.local/bin:$HOME/.cargo/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin"
 export TZ=Asia/Seoul
@@ -54,7 +65,6 @@ if [[ ! -x "$ACE_DIR/.venv/bin/python" ]]; then
   exit 1
 fi
 
-SERVER_STARTED=0
 if ! curl -fsS "$ACESTEP_URL/health" >/dev/null 2>&1; then
   echo "$(date) Starting ACE-Step MLX API..."
   (
@@ -68,15 +78,6 @@ if ! curl -fsS "$ACESTEP_URL/health" >/dev/null 2>&1; then
   )
   SERVER_STARTED=1
 fi
-
-cleanup() {
-  if [[ "$SERVER_STARTED" == "1" && -f "$ROOT/.acestep-api.pid" ]]; then
-    PID="$(cat "$ROOT/.acestep-api.pid")"
-    kill "$PID" >/dev/null 2>&1 || true
-    rm -f "$ROOT/.acestep-api.pid"
-  fi
-}
-trap cleanup EXIT
 
 READY=0
 for _ in $(seq 1 180); do
