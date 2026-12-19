@@ -4,6 +4,8 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 PLIST="$HOME/Library/LaunchAgents/com.moro.daily-song.plist"
 LABEL="com.moro.daily-song"
 STATE="$ROOT/logs/client-state.json"
+DISABLED="$HOME/.config/dailysong/disabled"
+mkdir -p "$HOME/.config/dailysong"
 ACTION="${1:-status}"
 write_state() {
   mkdir -p "$ROOT/logs"
@@ -11,16 +13,20 @@ write_state() {
 }
 case "$ACTION" in
   status)
-    enabled=false
-    launchctl print "gui/$(id -u)/$LABEL" >/dev/null 2>&1 && enabled=true
+    enabled=true
+    [[ -f "$DISABLED" ]] && enabled=false
     hour=$(/usr/libexec/PlistBuddy -c 'Print :StartCalendarInterval:Hour' "$PLIST" 2>/dev/null || echo 9)
     minute=$(/usr/libexec/PlistBuddy -c 'Print :StartCalendarInterval:Minute' "$PLIST" 2>/dev/null || echo 0)
     printf '{"enabled":%s,"schedule":"%02d:%02d"}\n' "$enabled" "$hour" "$minute"
     ;;
   enable)
+    rm -f "$DISABLED"
+    launchctl enable "gui/$(id -u)/$LABEL"
     launchctl bootstrap "gui/$(id -u)" "$PLIST" 2>/dev/null || launchctl kickstart -k "gui/$(id -u)/$LABEL"
     ;;
   disable)
+    touch "$DISABLED"
+    launchctl disable "gui/$(id -u)/$LABEL"
     launchctl bootout "gui/$(id -u)" "$PLIST" 2>/dev/null || true
     ;;
   set-time)
