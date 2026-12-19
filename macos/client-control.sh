@@ -1,0 +1,41 @@
+#!/usr/bin/env bash
+set -euo pipefail
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+PLIST="$HOME/Library/LaunchAgents/com.moro.daily-song.plist"
+LABEL="com.moro.daily-song"
+STATE="$ROOT/logs/client-state.json"
+ACTION="${1:-status}"
+write_state() {
+  mkdir -p "$ROOT/logs"
+  printf '{"last_started":"%s","last_result":"%s"}\n' "$1" "$2" > "$STATE"
+}
+case "$ACTION" in
+  status)
+    enabled=false
+    launchctl print "gui/$(id -u)/$LABEL" >/dev/null 2>&1 && enabled=true
+    hour=$(/usr/libexec/PlistBuddy -c 'Print :StartCalendarInterval:Hour' "$PLIST" 2>/dev/null || echo 9)
+    minute=$(/usr/libexec/PlistBuddy -c 'Print :StartCalendarInterval:Minute' "$PLIST" 2>/dev/null || echo 0)
+    printf '{"enabled":%s,"schedule":"%02d:%02d"}\n' "$enabled" "$hour" "$minute"
+    ;;
+  enable)
+    launchctl bootstrap "gui/$(id -u)" "$PLIST" 2>/dev/null || launchctl kickstart -k "gui/$(id -u)/$LABEL"
+    ;;
+  disable)
+    launchctl bootout "gui/$(id -u)" "$PLIST" 2>/dev/null || true
+    ;;
+  set-time)
+    [[ "${2:-}" =~ ^([01][0-9]|2[0-3]):([0-5][0-9])$ ]] || { echo "시간 형식은 HH:MM" >&2; exit 2; }
+    was_enabled=false
+    launchctl print "gui/$(id -u)/$LABEL" >/dev/null 2>&1 && was_enabled=true
+    launchctl bootout "gui/$(id -u)" "$PLIST" >/dev/null 2>&1 || true
+    /usr/libexec/PlistBuddy -c "Set :StartCalendarInterval:Hour ${BASH_REMATCH[1]}" "$PLIST"
+    /usr/libexec/PlistBuddy -c "Set :StartCalendarInterval:Minute ${BASH_REMATCH[2]}" "$PLIST"
+    if [[ "$was_enabled" == true ]]; then launchctl bootstrap "gui/$(id -u)" "$PLIST"; fi
+    ;;
+  run)
+    nohup /bin/bash "$ROOT/macos/run_daily.sh" --force >> "$ROOT/logs/manual-run.log" 2>&1 </dev/null &
+    ;;
+  *)
+    echo "Usage: $0 {status|enable|disable|set-time HH:MM|run}" >&2; exit 2
+    ;;
+esac
