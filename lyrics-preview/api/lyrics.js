@@ -55,7 +55,7 @@ export default async function handler(req,res) {
 "- 곡 제목은 매번 독창적이고 기억하기 쉽게 만들어. 도시명·지역명(예: Busan)을 제목 앞에 습관적으로 붙이지 마.\n"+
 "- [Verse 1] [Pre-Chorus] [Chorus] [Verse 2] [Bridge] [Final Chorus] 등 구조 태그를 사용해 2~3분 분량으로 작성해.\n"+
 "- 기존 곡 가사나 실존 아티스트 이름은 쓰지 마. style은 영어 태그로 장르, 분위기, BPM, 악기, 보컬 스타일을 200자 이내로 작성해.\n"+
-"JSON 객체만 출력해: {\\"season\\":\\"계절\\",\\"weather\\":\\"날씨 요약\\",\\"title\\":\\"곡 제목\\",\\"mood\\":\\"분위기\\",\\"style\\":\\"English style tags\\",\\"lyrics\\":\\"원문 전체 가사\\",\\"korean_translation\\":\\"원문 전체의 자연스러운 한국어 번역\\"}";
+"JSON 객체만 출력해. 필수 키: season, weather, title, mood, style, lyrics, korean_translation.";
   try {
     const response=await fetch("https://generativelanguage.googleapis.com/v1beta/models/"+encodeURIComponent(MODEL)+":generateContent",{method:"POST",headers:{"x-goog-api-key":key,"Content-Type":"application/json"},body:JSON.stringify({contents:[{role:"user",parts:[{text:prompt}]}],generationConfig:{temperature:0.9,maxOutputTokens:8000,responseMimeType:"application/json"}})});
     const body=await response.json();
