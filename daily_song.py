@@ -52,6 +52,35 @@ def get_korean_season(today: date) -> str:
     return "Winter"
 
 
+# Rotating daily topic directions keep adjacent songs from defaulting to the same story.
+THEME_ROTATION = [
+    "small everyday victories and personal routines",
+    "unexpected friendship and human connection",
+    "freedom, independence, and choosing your own path",
+    "playful humor and an ordinary day gone sideways",
+    "travel, movement, and unfamiliar places",
+    "memory, family stories, and the passage of time",
+    "creative ambition and the courage to begin",
+    "quiet observations of strangers and city life",
+    "reconciliation, forgiveness, and rebuilding trust",
+    "curiosity, discovery, and trying something new",
+    "work-life balance and reclaiming personal time",
+    "confidence after a setback",
+    "a chance encounter that changes a perspective",
+    "simple pleasures, food, and shared moments",
+    "the tension between expectations and authenticity",
+    "community, kindness, and helping someone",
+    "a humorous inner monologue",
+    "nature and the changing world beyond the window",
+    "nostalgia without heartbreak or romantic longing",
+    "an imaginative, slightly surreal slice of daily life"
+]
+
+
+def get_daily_theme(today: date) -> str:
+    return THEME_ROTATION[(today.timetuple().tm_yday - 1) % len(THEME_ROTATION)]
+
+
 # 1. Gemini: concept and lyrics (no Google Search)
 def record_gemini_usage(result: dict) -> None:
     """Persist aggregate Gemini usage for the desktop dashboard."""
@@ -78,23 +107,24 @@ def make_concept(today: date) -> dict:
 
     endpoint = f"{GEMINI_API_BASE}/{GEMINI_MODEL}:generateContent"
     season = get_korean_season(today)
-    log.info("Gemini 요청 설정: model=%s | endpoint=%s | season=%s", GEMINI_MODEL, endpoint, season)
+    daily_theme = get_daily_theme(today)
+    log.info("Gemini 요청 설정: model=%s | endpoint=%s | season=%s | theme=%s", GEMINI_MODEL, endpoint, season, daily_theme)
 
     prompt = f"""오늘 날짜는 {today.isoformat()} ({today.strftime('%A')}), 한국 기준 계절은 {season}이야.
 창작 참고 장소는 {PLACE}지만, 장소를 노래의 중심 소재로 삼을 필요는 없어. 장소는 이야기에 자연스럽게 어울릴 때만 활용해.
 계절은 위에 지정된 값을 그대로 사용하고 임의로 바꾸지 마.
 외부 검색이나 Google Search 도구를 사용하지 마. 실제 날씨를 확인했다고 주장하거나 기온·강수량 등 수치를 지어내지 마.
-오늘의 날짜와 계절감을 바탕으로 완전히 새로운 오리지널 노래를 기획해. weather에는 "실시간 날씨 검색 생략, 계절감 기반"이라고 표시해.
+오늘의 날짜와 계절감을 바탕으로 완전히 새로운 오리지널 노래를 기획해. 오늘의 우선 주제 방향은 "{daily_theme}"이야. 이 방향을 구체적인 인물·상황·갈등·전개가 있는 독창적인 이야기로 발전시켜. weather에는 "실시간 날씨 검색 생략, 계절감 기반"이라고 표시해.
 
 조건:
 - 가사 언어: {LANG}. 날씨를 단순 나열하지 말고 감정과 이야기로 풀어줘.
-- 매일 다른 장르·분위기·템포·악기를 선택해. 최근 곡과 비슷한 콘셉트나 제목 패턴을 반복하지 마.
+- 매일 다른 장르·분위기·템포·악기를 선택해. 지정된 오늘의 주제 방향을 우선 사용하고, 흔한 사랑·이별·외로움·도시의 밤으로 쉽게 회귀하지 마. 제목만 바꾸고 이야기 구조를 재사용하지 마.
 - MORO 방향: Soul, Jazz, Lo-fi Hop, Groove Pop을 다양하게 조합하고 필요하면 자연스러운 랩 파트도 넣어.
 - 곡 제목은 매번 독창적이고 기억하기 쉽게 만들어. 도시명·지역명(예: Busan)을 제목 앞에 습관적으로 붙이지 마. 장소가 곡의 핵심 이야기일 때만 제목에 포함해.
 - [Verse 1] [Pre-Chorus] [Chorus] [Verse 2] [Bridge] [Final Chorus] 등 구조 태그를 사용해 2~3분 분량으로 작성해.
 - 기존 곡 가사나 실존 아티스트 이름은 쓰지 마.
 - style은 영어 태그로 장르, 분위기, BPM, 악기, 보컬 스타일을 200자 이내로 작성해.
-- 날씨 확인 실패 시 weather에 "확인 실패"라고 표시하고 계절감으로 곡을 만들어.
+- 현재 계절({season})을 소재와 정서에 자연스럽게 반영하되, 매번 전형적인 계절 소재를 강제로 쓰지 마. 계절은 배경·이미지·감정·악기 중 한두 요소로 활용하고 계절과 직접 관계없는 이야기도 허용해.\n- 계절에 맞춰도 매일 같은 정서가 되지 않도록 밝음·장난스러움·에너지·차분함·낙관 등 정서를 바꿔.\n- 날씨 확인 실패 시 weather에 "확인 실패"라고 표시하고 계절감으로 곡을 만들어.
 JSON 객체만 출력해:
 {{"season":"계절","weather":"날씨 요약","title":"곡 제목","mood":"분위기","style":"English style tags","lyrics":"[Verse 1]\\n가사\\n[Chorus]\\n가사"}}"""
 
