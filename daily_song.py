@@ -91,11 +91,27 @@ def record_gemini_usage(result: dict) -> None:
         current = json.loads(usage_file.read_text(encoding="utf-8")) if usage_file.exists() else {}
     except (OSError, json.JSONDecodeError):
         current = {}
+    now = datetime.now(ZoneInfo("Asia/Seoul"))
+    month_key = now.strftime("%Y-%m")
     meta = result.get("usageMetadata") or {}
+    prompt_tokens = int(meta.get("promptTokenCount", 0))
+    candidate_tokens = int(meta.get("candidatesTokenCount", 0))
+
+    # Lifetime totals are never reset. Only the monthly counters roll over in Korea time.
     current["requests"] = int(current.get("requests", 0)) + 1
-    current["promptTokens"] = int(current.get("promptTokens", 0)) + int(meta.get("promptTokenCount", 0))
-    current["candidateTokens"] = int(current.get("candidateTokens", 0)) + int(meta.get("candidatesTokenCount", 0))
-    current["lastRequest"] = datetime.now(ZoneInfo("Asia/Seoul")).strftime("%Y-%m-%d %H:%M:%S")
+    current["promptTokens"] = int(current.get("promptTokens", 0)) + prompt_tokens
+    current["candidateTokens"] = int(current.get("candidateTokens", 0)) + candidate_tokens
+
+    if current.get("monthlyMonth") != month_key:
+        current["monthlyMonth"] = month_key
+        current["monthlyRequests"] = 0
+        current["monthlyPromptTokens"] = 0
+        current["monthlyCandidateTokens"] = 0
+
+    current["monthlyRequests"] = int(current.get("monthlyRequests", 0)) + 1
+    current["monthlyPromptTokens"] = int(current.get("monthlyPromptTokens", 0)) + prompt_tokens
+    current["monthlyCandidateTokens"] = int(current.get("monthlyCandidateTokens", 0)) + candidate_tokens
+    current["lastRequest"] = now.strftime("%Y-%m-%d %H:%M:%S")
     usage_file.write_text(json.dumps(current, ensure_ascii=False, indent=2), encoding="utf-8")
 
 
