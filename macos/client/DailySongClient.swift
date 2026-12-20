@@ -265,13 +265,35 @@ struct ContentView: View {
                 Stepper("\(model.dailyCount)곡", value: Binding(get: { model.dailyCount }, set: { model.setDailyCount($0) }), in: 1...5)
                     .frame(width: 130)
             }
-            HStack {
-                Text("지금 생성 개수").font(.headline)
-                Spacer()
-                Stepper("\(model.nowCount)곡", value: Binding(get: { model.nowCount }, set: { model.setNowCount($0) }), in: 1...5)
-                    .frame(width: 130)
+            GroupBox {
+                VStack(alignment: .leading, spacing: 12) {
+                    HStack {
+                        Text("지금 생성 개수").font(.headline)
+                        Spacer()
+                        Stepper("\(model.nowCount)곡", value: Binding(get: { model.nowCount }, set: { model.setNowCount($0) }), in: 1...5)
+                            .frame(width: 130)
+                    }
+                    Text("2곡 이상이면 곡 생성이 끝날 때마다 다음 곡까지 10분 대기합니다.")
+                        .font(.caption).foregroundStyle(.secondary)
+                    Button(action: model.runNow) {
+                        if model.isRunning {
+                            HStack {
+                                ProgressView().controlSize(.small)
+                                Text("음악 생성 중...")
+                            }.frame(maxWidth: .infinity)
+                        } else {
+                            Label("지금 생성", systemImage: "music.note")
+                                .frame(maxWidth: .infinity)
+                        }
+                    }
+                    .disabled(model.isRunning)
+                    .controlSize(.large)
+                    .buttonStyle(.borderedProminent)
+                }
+            } label: {
+                Text("즉시 생성")
+                    .font(.headline)
             }
-            Text("2곡 이상이면 곡 생성이 끝날 때마다 다음 곡까지 10분 대기합니다.").font(.caption).foregroundStyle(.secondary)
             infoRow("최근 작업 실행", model.lastRun)
             HStack {
                 Text("생성 상태").foregroundStyle(.secondary)
@@ -288,20 +310,6 @@ struct ContentView: View {
             infoRow("Gemini API 요청 횟수", "\(model.usage.requests)회")
             infoRow("누적 토큰 사용량", "입력 \(model.usage.promptTokens) / 출력 \(model.usage.candidateTokens)")
             infoRow("마지막 API 요청", model.usage.lastRequest)
-            Button(action: model.runNow) {
-                if model.isRunning {
-                    HStack {
-                        ProgressView().controlSize(.small)
-                        Text("음악 생성 중...")
-                    }.frame(maxWidth: .infinity)
-                } else {
-                    Label("지금 생성", systemImage: "music.note")
-                        .frame(maxWidth: .infinity)
-                }
-            }
-            .disabled(model.isRunning)
-            .controlSize(.large)
-            .buttonStyle(.borderedProminent)
             if !model.message.isEmpty {
                 Text(model.message).font(.caption).foregroundStyle(.secondary)
             }
