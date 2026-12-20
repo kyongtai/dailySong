@@ -138,6 +138,7 @@ lyrics 값에는 구조 태그를 포함한 전체 가사를 넣어."""
 
     last_error = None
     max_attempts = 4
+    api_failures = 0
     for attempt in range(1, max_attempts + 1):
         log.info(
             "Gemini 생성 시도 %d/%d | model=%s",
@@ -195,13 +196,17 @@ lyrics 값에는 구조 태그를 포함한 전체 가사를 넣어."""
             return concept
         except Exception as exc:
             last_error = exc
+            api_failures += 1
             log.warning(
                 "Gemini 생성 실패 | model=%s | attempt=%d/%d | error=%s",
                 GEMINI_MODEL, attempt, max_attempts, exc,
             )
-            if attempt < max_attempts:
+            # Keep the previous API/JSON error retry limit at two; extra attempts are only for duplicate titles.
+            if api_failures < 2 and attempt < max_attempts:
                 log.info("Gemini 재시도 대기 3초 | model=%s", GEMINI_MODEL)
                 time.sleep(3)
+            else:
+                break
     raise RuntimeError(
         f"Gemini 컨셉 생성 실패 | model={GEMINI_MODEL} | "
         f"attempts={max_attempts} | last_error={last_error}"
