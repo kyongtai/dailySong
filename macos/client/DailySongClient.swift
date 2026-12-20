@@ -36,10 +36,21 @@ final class Dashboard: ObservableObject {
     private var timer: Timer?
 
     private var root: String {
-        let config = FileManager.default.homeDirectoryForCurrentUser
-            .appendingPathComponent(".config/dailysong/repo_path")
-        return (try? String(contentsOf: config, encoding: .utf8).trimmingCharacters(in: .whitespacesAndNewlines))
-            ?? FileManager.default.homeDirectoryForCurrentUser.path + "/Documents/dailySong"
+        let home = FileManager.default.homeDirectoryForCurrentUser
+        let preferred = home.appendingPathComponent("dailySong")
+        // 새 기본 위치를 우선 사용한다. 이전 설정 파일에 Documents 경로가 남아 있어도
+        // 새 프로젝트 폴더가 있으면 항상 새 위치를 선택한다.
+        if FileManager.default.fileExists(atPath: preferred.appendingPathComponent(".git").path) {
+            return preferred.path
+        }
+        let config = home.appendingPathComponent(".config/dailysong/repo_path")
+        if let configured = try? String(contentsOf: config, encoding: .utf8)
+            .trimmingCharacters(in: .whitespacesAndNewlines),
+           !configured.isEmpty,
+           FileManager.default.fileExists(atPath: configured + "/.git") {
+            return configured
+        }
+        return preferred.path
     }
     private var control: String { root + "/macos/client-control.sh" }
     private var versionFile: String { root + "/VERSION" }
