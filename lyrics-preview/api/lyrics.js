@@ -21,13 +21,13 @@ function parseJson(raw) {
       fixed += ch;
       continue;
     }
-    if (ch === "\\\\") {
+    if (ch.charCodeAt(0) === 92) {
       const next = cleaned[i + 1];
-      if (next && '"\\\\/bfnrtu'.includes(next)) {
+      if (next && ['"', String.fromCharCode(92), '/', 'b', 'f', 'n', 'r', 't', 'u'].includes(next)) {
         fixed += ch + next;
         i++;
       } else {
-        fixed += "\\\\\\\\";
+        fixed += String.fromCharCode(92) + String.fromCharCode(92);
       }
       continue;
     }
