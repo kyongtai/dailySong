@@ -59,6 +59,9 @@ export default async function handler(req,res) {
   const weekdayIndex=new Date(today+"T00:00:00+09:00").getDay();
   const weekday=["Sunday","Monday","Tuesday","Wednesday","Thursday","Friday","Saturday"][weekdayIndex];
   const season=seasonForKorea(Number(p.month));
+  const themes=["small everyday victories and personal routines","unexpected friendship and human connection","freedom, independence, and choosing your own path","playful humor and an ordinary day gone sideways","travel, movement, and unfamiliar places","memory, family stories, and the passage of time","creative ambition and the courage to begin","quiet observations of strangers and city life","reconciliation, forgiveness, and rebuilding trust","curiosity, discovery, and trying something new","work-life balance and reclaiming personal time","confidence after a setback","a chance encounter that changes a perspective","simple pleasures, food, and shared moments","the tension between expectations and authenticity","community, kindness, and helping someone","a humorous inner monologue","nature and the changing world beyond the window","nostalgia without heartbreak or romantic longing","an imaginative, slightly surreal slice of daily life"];
+  const dayOfYear=Math.floor((Date.UTC(Number(p.year),Number(p.month)-1,Number(p.day))-Date.UTC(Number(p.year),0,1))/86400000)+1;
+  const dailyTheme=themes[(dayOfYear-1)%themes.length];
   const prompt = "오늘 날짜는 "+today+" ("+weekday+"), 한국 기준 계절은 "+season+"이야.\n"+
 "창작 참고 장소는 "+PLACE+"지만, 장소를 노래의 중심 소재로 삼을 필요는 없어. 장소는 이야기에 자연스럽게 어울릴 때만 활용해.\n"+
 "계절은 위에 지정된 값을 그대로 사용하고 임의로 바꾸지 마. 외부 검색이나 Google Search 도구를 사용하지 마. 실제 날씨를 확인했다고 주장하거나 기온·강수량 등 수치를 지어내지 마.\n"+
