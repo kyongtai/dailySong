@@ -4,8 +4,40 @@ const LANG = process.env.SONG_LANG || "영어";
 function seasonForKorea(month) { if ([3,4,5].includes(month)) return "Spring"; if ([6,7,8].includes(month)) return "Summer"; if ([9,10,11].includes(month)) return "Autumn"; return "Winter"; }
 function parseJson(raw) {
   const tick = String.fromCharCode(96);
-  const cleaned = raw.trim().replace(new RegExp("^\\s*" + tick + "{3}(?:json)?\\s*", "i"), "").replace(new RegExp("\\s*" + tick + "{3}\\s*$"), "");
-  try { return JSON.parse(cleaned); } catch { const start=cleaned.indexOf("{"), end=cleaned.lastIndexOf("}"); if(start<0||end<=start) throw new Error("Gemini 응답에서 JSON을 찾지 못했습니다."); return JSON.parse(cleaned.slice(start,end+1)); }
+  let cleaned = String(raw || "").trim()
+    .replace(new RegExp("^\\s*" + tick + "{3}(?:json)?\\s*", "i"), "")
+    .replace(new RegExp("\\s*" + tick + "{3}\\s*$"), "");
+  const start = cleaned.indexOf("{");
+  const end = cleaned.lastIndexOf("}");
+  if (start < 0 || end <= start) throw new Error("Gemini 응답에서 JSON을 찾지 못했습니다.");
+  cleaned = cleaned.slice(start, end + 1);
+
+  // Gemini가 문자열 안의 잘못된 역슬래시 이스케이프를 반환한 경우 보정.
+  let fixed = "", inString = false;
+  for (let i = 0; i < cleaned.length; i++) {
+    const ch = cleaned[i];
+    if (!inString) {
+      if (ch === '"') inString = true;
+      fixed += ch;
+      continue;
+    }
+    if (ch === "\\\\") {
+      const next = cleaned[i + 1];
+      if (next && '"\\\\/bfnrtu'.includes(next)) {
+        fixed += ch + next;
+        i++;
+      } else {
+        fixed += "\\\\\\\\";
+      }
+      continue;
+    }
+    if (ch === '"') inString = false;
+    fixed += ch;
+  }
+  try { return JSON.parse(fixed); }
+  catch (error) {
+    throw new Error("Gemini 가사 응답의 JSON 형식이 올바르지 않습니다. 다시 생성해 주세요. (" + error.message + ")");
+  }
 }
 export default async function handler(req,res) {
   if (req.method !== "POST") { res.setHeader("Allow","POST"); return res.status(405).json({error:"POST 요청만 허용됩니다."}); }
@@ -39,7 +71,7 @@ export default async function handler(req,res) {
 "- 기존 곡 가사나 실존 아티스트 이름은 쓰지 마. style은 영어 태그로 장르, 분위기, BPM, 악기, 보컬 스타일을 200자 이내로 작성해.\n"+
 "JSON 객체만 출력해: {\"season\":\"계절\",\"weather\":\"날씨 요약\",\"title\":\"곡 제목\",\"mood\":\"분위기\",\"style\":\"English style tags\",\"lyrics\":\"[Verse 1]\\n가사\\n[Chorus]\\n가사\"}";
   try {
-    const response=await fetch("https://generativelanguage.googleapis.com/v1beta/models/"+encodeURIComponent(MODEL)+":generateContent",{method:"POST",headers:{"x-goog-api-key":key,"Content-Type":"application/json"},body:JSON.stringify({contents:[{role:"user",parts:[{text:prompt}]}],generationConfig:{temperature:0.9,maxOutputTokens:5000}})});
+    const response=await fetch("https://generativelanguage.googleapis.com/v1beta/models/"+encodeURIComponent(MODEL)+":generateContent",{method:"POST",headers:{"x-goog-api-key":key,"Content-Type":"application/json"},body:JSON.stringify({contents:[{role:"user",parts:[{text:prompt}]}],generationConfig:{temperature:0.9,maxOutputTokens:5000,responseMimeType:"application/json"}})});
     const body=await response.json();
     if(!response.ok) return res.status(response.status>=500?502:response.status).json({error:(body&&body.error&&body.error.message)||("Gemini API 오류 (HTTP "+response.status+")")});
     const raw=(body.candidates&&body.candidates[0]&&body.candidates[0].content&&body.candidates[0].content.parts||[]).map(x=>x.text||"").join("\n");
