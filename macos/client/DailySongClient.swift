@@ -28,6 +28,11 @@ final class Dashboard: ObservableObject {
     @Published var message = ""
     @Published var isRunning = false
     @Published var runResult = "기록 없음"
+    @Published var currentVersion = "확인 불가"
+    @Published var latestVersion = "확인 전"
+    @Published var updateMessage = ""
+    @Published var updateAvailable = false
+    @Published var isCheckingUpdate = false
     private var timer: Timer?
 
     private var root: String {
@@ -37,6 +42,80 @@ final class Dashboard: ObservableObject {
             ?? FileManager.default.homeDirectoryForCurrentUser.path + "/Documents/dailySong"
     }
     private var control: String { root + "/macos/client-control.sh" }
+    private var versionFile: String { root + "/VERSION" }
+
+    private func readLocalVersion() {
+        let value = (try? String(contentsOfFile: versionFile, encoding: .utf8))?
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        currentVersion = value?.isEmpty == false ? value! : "확인 불가"
+    }
+
+    func checkForUpdates() {
+        guard !isCheckingUpdate else { return }
+        isCheckingUpdate = true
+        updateMessage = "GitHub에서 버전 확인 중..."
+        readLocalVersion()
+        DispatchQueue.global(qos: .utility).async {
+            let process = Process()
+            process.executableURL = URL(fileURLWithPath: "/usr/bin/git")
+            process.arguments = ["-C", self.root, "fetch", "origin", "main"]
+            let pipe = Pipe()
+            process.standardOutput = pipe
+            process.standardError = pipe
+            do {
+                try process.run()
+                let data = pipe.fileHandleForReading.readDataToEndOfFile()
+                process.waitUntilExit()
+                guard process.terminationStatus == 0 else {
+                    let detail = String(data: data, encoding: .utf8) ?? ""
+                    DispatchQueue.main.async {
+                        self.updateMessage = "업데이트 확인 실패: \(detail.trimmingCharacters(in: .whitespacesAndNewlines))"
+                        self.isCheckingUpdate = false
+                    }
+                    return
+                }
+                let show = Process()
+                show.executableURL = URL(fileURLWithPath: "/usr/bin/git")
+                show.arguments = ["-C", self.root, "show", "origin/main:VERSION"]
+                let out = Pipe()
+                show.standardOutput = out
+                show.standardError = Pipe()
+                try show.run()
+                let versionData = out.fileHandleForReading.readDataToEndOfFile()
+                show.waitUntilExit()
+                let remote = String(data: versionData, encoding: .utf8)?
+                    .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+                DispatchQueue.main.async {
+                    self.latestVersion = remote.isEmpty ? "확인 불가" : remote
+                    self.updateAvailable = !remote.isEmpty && remote != self.currentVersion
+                    self.updateMessage = remote.isEmpty ? "원격 버전을 읽지 못했습니다." :
+                        (self.updateAvailable ? "새 버전이 있습니다." : "최신 버전을 사용 중입니다.")
+                    self.isCheckingUpdate = false
+                }
+            } catch {
+                DispatchQueue.main.async {
+                    self.updateMessage = "업데이트 확인 실패: \(error.localizedDescription)"
+                    self.isCheckingUpdate = false
+                }
+            }
+        }
+    }
+
+    func installUpdate() {
+        let script = root + "/macos/update_client.sh"
+        let escaped = "'" + script.replacingOccurrences(of: "'", with: "'\\''") + "'"
+        let command = "bash \(escaped)"
+        let appleScript = "tell application \"Terminal\" to do script \"\(command.replacingOccurrences(of: "\\", with: "\\\\").replacingOccurrences(of: "\"", with: "\\\""))\""
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: "/usr/bin/osascript")
+        process.arguments = ["-e", appleScript]
+        do {
+            try process.run()
+            updateMessage = "터미널에서 업데이트를 시작했습니다. 안내에 따라 진행하세요."
+        } catch {
+            updateMessage = "업데이트 실행 실패: \(error.localizedDescription)"
+        }
+    }
 
     init() {
         refresh()
@@ -129,10 +208,32 @@ struct ContentView: View {
                     Text("MORO dailySong").font(.title2.bold())
                     Text(model.enabled ? "자동 실행 켜짐" : "자동 실행 꺼짐")
                         .foregroundStyle(model.enabled ? .green : .secondary)
+                    Text("버전 v\(model.currentVersion)").font(.caption).foregroundStyle(.secondary)
                 }
                 Spacer()
                 Toggle("자동 실행", isOn: Binding(get: { model.enabled }, set: { model.setEnabled($0) }))
                     .toggleStyle(.switch).labelsHidden()
+            }
+            HStack(spacing: 10) {
+                Button(action: model.checkForUpdates) {
+                    if model.isCheckingUpdate {
+                        ProgressView().controlSize(.small)
+                    } else {
+                        Label("업데이트 확인", systemImage: "arrow.clockwise")
+                    }
+                }
+                .disabled(model.isCheckingUpdate)
+                if model.updateAvailable {
+                    Button("v\(model.latestVersion) 업데이트") {
+                        model.installUpdate()
+                    }.buttonStyle(.borderedProminent)
+                } else {
+                    Text("최신: v\(model.latestVersion)")
+                        .font(.caption).foregroundStyle(.secondary)
+                }
+            }
+            if !model.updateMessage.isEmpty {
+                Text(model.updateMessage).font(.caption).foregroundStyle(.secondary)
             }
             Divider()
             HStack {
