@@ -55,10 +55,11 @@ final class Dashboard: ObservableObject {
         isCheckingUpdate = true
         updateMessage = "GitHub에서 버전 확인 중..."
         readLocalVersion()
+        let repoRoot = root
         DispatchQueue.global(qos: .utility).async {
             let process = Process()
             process.executableURL = URL(fileURLWithPath: "/usr/bin/git")
-            process.arguments = ["-C", self.root, "fetch", "origin", "main"]
+            process.arguments = ["-C", repoRoot, "fetch", "origin", "main"]
             let pipe = Pipe()
             process.standardOutput = pipe
             process.standardError = pipe
@@ -76,7 +77,7 @@ final class Dashboard: ObservableObject {
                 }
                 let show = Process()
                 show.executableURL = URL(fileURLWithPath: "/usr/bin/git")
-                show.arguments = ["-C", self.root, "show", "origin/main:VERSION"]
+                show.arguments = ["-C", repoRoot, "show", "origin/main:VERSION"]
                 let out = Pipe()
                 show.standardOutput = out
                 show.standardError = Pipe()
