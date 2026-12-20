@@ -118,6 +118,7 @@ final class Dashboard: ObservableObject {
     }
 
     init() {
+        readLocalVersion()
         refresh()
         timer = Timer.scheduledTimer(withTimeInterval: 5, repeats: true) { [weak self] _ in
             Task { @MainActor in self?.refresh() }
