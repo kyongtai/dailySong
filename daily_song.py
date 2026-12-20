@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Gemini creates the daily song concept and lyrics; ACE-Step generates the MP3."""
 import argparse
+import difflib
 import json
 import logging
 import os
@@ -98,7 +99,8 @@ def record_gemini_usage(result: dict) -> None:
     usage_file.write_text(json.dumps(current, ensure_ascii=False, indent=2), encoding="utf-8")
 
 
-def make_concept(today: date) -> dict:
+def make_concept(today: date, used_titles: list[str] | None = None) -> dict:
+    used_titles = list(used_titles or [])
     api_key = os.environ.get("GEMINI_API_KEY")
     if not api_key:
         raise RuntimeError(
@@ -123,6 +125,8 @@ def make_concept(today: date) -> dict:
 - 매번 다른 정서와 에너지(유쾌함, 장난스러움, 자신감, 따뜻함, 낙관, 여유, 호기심 등)를 선택해. 사랑·이별·외로움·도시의 밤을 기본값처럼 사용하지 마.
 - 흔한 문구, 추상적인 감정 설명, 의미 없는 라임으로 줄을 채우지 마. 제목만 바꾸고 이전 곡과 같은 이야기나 후렴을 재사용하지 마.
 - 제목은 짧고 독창적이며 노래의 핵심 장면이나 반전을 담아. "Busan" 같은 도시명이나 지역명을 습관적으로 제목 앞에 붙이지 말고, 이야기의 핵심일 때만 사용해.
+- 오늘 이미 만든 곡들과는 제목뿐 아니라 인물, 사건, 장소, 전개, 후렴의 핵심 문장까지 확실히 다르게 만들어. 같은 주제를 다루더라도 완전히 다른 구체적 상황과 이야기로 써.
+- 기존 곡의 제목이나 후렴 문구를 변형해 재사용하지 마. 제목만 바꾸는 식의 반복도 금지해.
 - MORO의 음악 방향인 Soul, Jazz, Lo-fi Hop, Groove Pop을 매번 다르게 조합해. BPM·그루브·악기·보컬 톤도 주제와 정서에 맞게 선택해.
 - 랩은 이야기에 도움이 될 때만 자연스럽게 포함하고, 매번 억지로 넣지 마.
 - [Verse 1], [Pre-Chorus], [Chorus], [Verse 2], [Bridge], [Final Chorus] 등의 구조 태그를 사용하되, 곡에 맞게 구성을 변주해.
@@ -132,18 +136,25 @@ def make_concept(today: date) -> dict:
 JSON 객체만 출력해. 필수 키는 season, weather, title, mood, style, lyrics야.
 lyrics 값에는 구조 태그를 포함한 전체 가사를 넣어."""
 
-    payload = {
-        "contents": [{"role": "user", "parts": [{"text": prompt}]}],
-        "generationConfig": {"temperature": 0.9, "maxOutputTokens": 5000},
-    }
     last_error = None
-    max_attempts = 2
+    max_attempts = 4
     for attempt in range(1, max_attempts + 1):
         log.info(
             "Gemini 생성 시도 %d/%d | model=%s",
             attempt, max_attempts, GEMINI_MODEL,
         )
         try:
+            excluded = "\n".join(f"- {title}" for title in used_titles) or "- 없음"
+            attempt_prompt = (
+                prompt
+                + "\n\n오늘 이미 생성했거나 중복 판정된 제목 목록(이 제목 및 비슷한 표현 사용 금지):\n"
+                + excluded
+                + "\n이번 곡은 위 곡들과 제목, 이야기, 후렴이 명확히 달라야 해."
+            )
+            payload = {
+                "contents": [{"role": "user", "parts": [{"text": attempt_prompt}]}],
+                "generationConfig": {"temperature": 0.95, "maxOutputTokens": 5000},
+            }
             response = requests.post(
                 endpoint,
                 headers={"x-goog-api-key": api_key, "Content-Type": "application/json"},
@@ -172,6 +183,14 @@ lyrics 값에는 구조 태그를 포함한 전체 가사를 넣어."""
             for key in ("title", "style", "lyrics"):
                 if not str(concept.get(key, "")).strip():
                     raise ValueError(f"Gemini 결과에 {key}가 없습니다. model={GEMINI_MODEL}")
+            candidate_title = str(concept["title"]).strip()
+            if title_is_too_similar(candidate_title, used_titles):
+                log.warning("중복 제목 감지, 새 제목으로 재생성: %s", candidate_title)
+                used_titles.append(candidate_title)
+                last_error = ValueError(f"기존 곡과 제목이 같거나 유사합니다: {candidate_title}")
+                if attempt < max_attempts:
+                    continue
+                break
             log.info("Gemini 생성 성공 | model=%s | attempt=%d/%d", GEMINI_MODEL, attempt, max_attempts)
             return concept
         except Exception as exc:
@@ -266,9 +285,47 @@ def acestep_generate(concept: dict, output_path: Path) -> None:
     raise TimeoutError("ACE-Step 음악 생성이 4시간 안에 완료되지 않았습니다.")
 
 
-def safe_name(value: str) -> str:
-    return re.sub(r'[\\/:*?"<>|\\s]+', "_", value).strip("_")[:50] or "song"
+def normalize_title(value: str) -> str:
+    return re.sub(r"[^a-z0-9]+", " ", value.lower()).strip()
 
+
+def title_is_too_similar(candidate: str, existing_titles: list[str]) -> bool:
+    candidate_norm = normalize_title(candidate)
+    if not candidate_norm:
+        return True
+    candidate_words = set(candidate_norm.split())
+    for existing in existing_titles:
+        # Older filenames may contain underscores where lowercase "s" was accidentally replaced.
+        variants = {existing, existing.replace("_", " "), existing.replace("_", "s")}
+        for variant in variants:
+            existing_norm = normalize_title(variant)
+            if not existing_norm:
+                continue
+            if candidate_norm == existing_norm:
+                return True
+            ratio = difflib.SequenceMatcher(None, candidate_norm, existing_norm).ratio()
+            existing_words = set(existing_norm.split())
+            union = candidate_words | existing_words
+            overlap = len(candidate_words & existing_words) / len(union) if union else 0
+            if ratio >= 0.72 or overlap >= 0.60:
+                return True
+    return False
+
+
+def existing_titles_for_date(today: date) -> list[str]:
+    prefix = f"{today.isoformat()}_"
+    titles = []
+    for path in OUT_DIR.glob(f"{prefix}*.mp3"):
+        stem = path.stem[len(prefix):]
+        stem = re.sub(r"-\d{2}$", "", stem)
+        if stem:
+            titles.append(stem)
+    return titles
+
+
+def safe_name(value: str) -> str:
+    # Preserve all letters; replace only invalid filename characters and whitespace.
+    return re.sub(r'[\\/:*?"<>|\s]+', "_", value).strip("_")[:50] or "song"
 
 def main() -> int:
     parser = argparse.ArgumentParser()
@@ -281,7 +338,10 @@ def main() -> int:
         log.info("오늘 MP3가 이미 있어 건너뜁니다. (--force 로 재생성)")
         return 0
 
-    concept = make_concept(today)
+    used_titles = existing_titles_for_date(today)
+    if used_titles:
+        log.info("오늘 이미 생성된 제목: %s", " | ".join(used_titles))
+    concept = make_concept(today, used_titles=used_titles)
     log.info("계절: %s | 날씨: %s", concept.get("season"), concept.get("weather"))
     log.info("곡: %s | %s | %s", concept["title"], concept.get("mood", ""), concept["style"])
 
