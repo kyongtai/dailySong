@@ -15,6 +15,10 @@ struct UsageStats: Decodable {
     var promptTokens: Int = 0
     var candidateTokens: Int = 0
     var lastRequest: String = "기록 없음"
+    var monthlyMonth: String? = nil
+    var monthlyRequests: Int? = 0
+    var monthlyPromptTokens: Int? = 0
+    var monthlyCandidateTokens: Int? = 0
 }
 
 @MainActor
@@ -52,6 +56,15 @@ final class Dashboard: ObservableObject {
         }
         return preferred.path
     }
+    private var currentMonthKey: String {
+        let formatter = DateFormatter()
+        formatter.calendar = Calendar(identifier: .gregorian)
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.timeZone = TimeZone(identifier: "Asia/Seoul")
+        formatter.dateFormat = "yyyy-MM"
+        return formatter.string(from: Date())
+    }
+
     private var control: String { root + "/macos/client-control.sh" }
     private var versionFile: String { root + "/VERSION" }
 
@@ -176,7 +189,16 @@ final class Dashboard: ObservableObject {
             runResult = "상태 확인 필요"
         }
         if let data = try? Data(contentsOf: base.appendingPathComponent("gemini-usage.json")),
-           let value = try? JSONDecoder().decode(UsageStats.self, from: data) { usage = value }
+           let value = try? JSONDecoder().decode(UsageStats.self, from: data) {
+            usage = value
+        }
+        // Show zero immediately at a Korea-time month boundary, even before the next API call.
+        if usage.monthlyMonth != currentMonthKey {
+            usage.monthlyMonth = currentMonthKey
+            usage.monthlyRequests = 0
+            usage.monthlyPromptTokens = 0
+            usage.monthlyCandidateTokens = 0
+        }
     }
 
     func setEnabled(_ value: Bool) {
@@ -309,6 +331,10 @@ struct ContentView: View {
             }.font(.system(size: 13))
             infoRow("Gemini API 요청 횟수", "\(model.usage.requests)회")
             infoRow("누적 토큰 사용량", "입력 \(model.usage.promptTokens) / 출력 \(model.usage.candidateTokens)")
+            Divider()
+            Text("이번 달 사용량").font(.headline)
+            infoRow("이번 달 API 요청", "\(model.usage.monthlyRequests ?? 0)회")
+            infoRow("이번 달 토큰 사용량", "입력 \(model.usage.monthlyPromptTokens ?? 0) / 출력 \(model.usage.monthlyCandidateTokens ?? 0)")
             infoRow("마지막 API 요청", model.usage.lastRequest)
             if !model.message.isEmpty {
                 Text(model.message).font(.caption).foregroundStyle(.secondary)
