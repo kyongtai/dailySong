@@ -9,10 +9,15 @@ function parseJson(raw) {
 }
 export default async function handler(req,res) {
   if (req.method !== "POST") { res.setHeader("Allow","POST"); return res.status(405).json({error:"POST 요청만 허용됩니다."}); }
-  const expected=process.env.LYRICS_CHECK_PASSWORD;
-  if (!expected) return res.status(503).json({error:"Vercel 환경변수 LYRICS_CHECK_PASSWORD가 설정되지 않았습니다."});
-  const supplied=String(req.headers["x-lyrics-code"]||"");
-  if (supplied.length!==expected.length || supplied!==expected) return res.status(401).json({error:"접속 코드가 올바르지 않습니다."});
+  // Lightweight per-instance throttling to reduce accidental repeated requests.
+  const nowMs=Date.now();
+  const ip=String(req.headers["x-forwarded-for"]||"unknown").split(",")[0].trim();
+  globalThis.__lyricsRateLimit=globalThis.__lyricsRateLimit||new Map();
+  const previous=globalThis.__lyricsRateLimit.get(ip)||[];
+  const recent=previous.filter(t=>nowMs-t<10*60*1000);
+  if(recent.length>=5) return res.status(429).json({error:"요청이 너무 많습니다. 10분 뒤 다시 시도하세요."});
+  recent.push(nowMs);
+  globalThis.__lyricsRateLimit.set(ip,recent);
   const key=process.env.GEMINI_API_KEY;
   if(!key) return res.status(503).json({error:"Vercel 환경변수 GEMINI_API_KEY가 설정되지 않았습니다."});
   const now=new Date();
