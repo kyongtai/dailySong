@@ -329,8 +329,6 @@ struct ContentView: View {
                         .fontWeight(.medium)
                 }
             }.font(.system(size: 13))
-            infoRow("Gemini API 요청 횟수", "\(model.usage.requests)회")
-            infoRow("누적 토큰 사용량", "입력 \(model.usage.promptTokens) / 출력 \(model.usage.candidateTokens)")
             Divider()
             Text("이번 달 사용량").font(.headline)
             infoRow("이번 달 API 요청", "\(model.usage.monthlyRequests ?? 0)회")
