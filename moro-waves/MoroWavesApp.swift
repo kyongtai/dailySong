@@ -6,6 +6,7 @@ import Security
 struct Track: Identifiable, Hashable {
     let id = UUID()
     var url: URL
+    var analysis: String? = nil
 }
 
 @MainActor
@@ -30,7 +31,7 @@ final class Studio: ObservableObject {
 
     func saveGeminiKey() {
         do { try GeminiKeychain.save(apiKey.trimmingCharacters(in: .whitespacesAndNewlines)); keySaved = true; status = "Gemini API 키를 macOS 키체인에 저장했습니다." }
-        catch { status = "키 저장 실패: \\(error.localizedDescription)" }
+        catch { status = "키 저장 실패: \(error.localizedDescription)" }
     }
 
     func analyzeTracksAndCreatePlaylist() {
@@ -44,7 +45,7 @@ final class Studio: ObservableObject {
             do {
                 var results: [String] = []
                 for index in tracks.indices {
-                    status = "트랙 분석 중 \\(index + 1)/\\(tracks.count): \\(tracks[index].url.lastPathComponent)"
+                    status = "트랙 분석 중 \(index + 1)/\(tracks.count): \(tracks[index].url.lastPathComponent)"
                     let result = try await GeminiService.analyzeAudio(url: tracks[index].url, key: key)
                     tracks[index].analysis = result
                     results.append(result)
@@ -57,7 +58,7 @@ final class Studio: ObservableObject {
                     hookTitle = object["hook_title"] as? String ?? projectName
                 }
                 status = "음원 분석 및 유튜브 정보 생성 완료. 이제 AI 배경 이미지를 생성하세요."
-            } catch { status = "Gemini 분석 실패: \\(error.localizedDescription)" }
+            } catch { status = "Gemini 분석 실패: \(error.localizedDescription)" }
             isAnalyzing = false
         }
     }
@@ -74,11 +75,11 @@ final class Studio: ObservableObject {
             do {
                 let folder = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("dailySong/MoroWaves/Imports/Background")
                 try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-                let destination = folder.appendingPathComponent("MORO-WAVES-\\(Int(Date().timeIntervalSince1970)).png")
+                let destination = folder.appendingPathComponent("MORO-WAVES-\(Int(Date().timeIntervalSince1970)).png")
                 try await GeminiService.generateImage(prompt: prompt, key: key, destination: destination)
                 background = destination
                 status = "AI 배경 이미지 생성 완료. 영상 제작을 시작할 수 있습니다."
-            } catch { status = "이미지 생성 실패: \\(error.localizedDescription)" }
+            } catch { status = "이미지 생성 실패: \(error.localizedDescription)" }
             isGeneratingImage = false
         }
     }
@@ -130,6 +131,7 @@ final class Studio: ObservableObject {
         let ffmpeg = ffmpegPath
         let base = projectFolder
         let name = projectName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? "Playlist" : projectName
+        let savedMetadata = metadataJSON
         Task.detached(priority: .userInitiated) {
             do {
                 let fm = FileManager.default
@@ -257,10 +259,10 @@ struct ContentView: View {
                         }.onMove { studio.tracks.move(fromOffsets:$0, toOffset:$1) }
                     }.frame(minHeight:150)
                     Text("목록 순서대로 이어 붙입니다. 원본 파일은 변경하지 않습니다.").font(.caption).foregroundStyle(.secondary)
-                    ForEach(Array(studio.tracks.enumerated()), id: \\.element.id) { i, track in
+                    ForEach(Array(studio.tracks.enumerated()), id: \.element.id) { i, track in
                         if let analysis = track.analysis {
                             VStack(alignment: .leading, spacing: 3) {
-                                Text("TRACK \\(i + 1) 분석").font(.caption.bold())
+                                Text("TRACK \(i + 1) 분석").font(.caption.bold())
                                 Text(analysis).font(.system(.caption2, design: .monospaced)).foregroundStyle(.secondary).lineLimit(4)
                             }.padding(.vertical, 3)
                         }
