@@ -88,11 +88,14 @@ enum GeminiService {
                 let status = (response as? HTTPURLResponse)?.statusCode ?? -1
                 guard (200...299).contains(status) else {
                     let detail = String(data: data, encoding: .utf8) ?? "응답을 읽을 수 없습니다."
-                    let message = "Gemini API 오류 (HTTP \(status)): \(String(detail.prefix(1200)))"
+                    let message = "Gemini API 오류 (HTTP \(status)): \(String(detail.prefix(1800)))"
                     let error = NSError(domain: "GeminiAPI", code: status, userInfo: [NSLocalizedDescriptionKey: message])
-                    if [429, 500, 502, 503, 504].contains(status), attempt < 3 {
+                    if [408, 429, 500, 502, 503, 504].contains(status), attempt < 3 {
                         lastError = error
-                        try await Task.sleep(nanoseconds: UInt64(1 << attempt) * 1_000_000_000)
+                        // 429는 분당/일일 할당량일 수 있으므로 5xx보다 길게 대기합니다.
+                        let baseDelay: UInt64 = status == 429 ? [15, 30, 45][attempt] : [2, 4, 8][attempt]
+                        let jitter = UInt64.random(in: 0...3)
+                        try await Task.sleep(nanoseconds: (baseDelay + jitter) * 1_000_000_000)
                         continue
                     }
                     throw error
@@ -105,7 +108,8 @@ enum GeminiService {
                 let nsError = error as NSError
                 if nsError.domain == NSURLErrorDomain, attempt < 3 {
                     lastError = error
-                    try await Task.sleep(nanoseconds: UInt64(1 << attempt) * 1_000_000_000)
+                    let delay = UInt64([2, 4, 8][attempt])
+                    try await Task.sleep(nanoseconds: delay * 1_000_000_000)
                     continue
                 }
                 throw error
