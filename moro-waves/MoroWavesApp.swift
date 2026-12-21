@@ -74,7 +74,7 @@ final class Studio: ObservableObject {
                 try fm.createDirectory(at: base, withIntermediateDirectories: true)
                 let safe = name.replacingOccurrences(of: "/", with: "-")
                 let project = base.appendingPathComponent("\(safe)-\(Int(Date().timeIntervalSince1970))")
-                let audioDir = project.appendingPathComponent("audio")
+                let audioDir = project.appendingPathComponent("UsedAudio")
                 let outputDir = project.appendingPathComponent("output")
                 try fm.createDirectory(at: audioDir, withIntermediateDirectories: true)
                 try fm.createDirectory(at: outputDir, withIntermediateDirectories: true)
