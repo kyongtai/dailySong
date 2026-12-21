@@ -284,7 +284,7 @@ struct ContentView: View {
                 }
                 Spacer()
                 Button("업데이트") { studio.updateApp() }
-                Text("VIDEO TEST 0.3").font(.caption2).foregroundStyle(.secondary)
+                Text("GEMINI AI 0.2.0").font(.caption2).foregroundStyle(.secondary)
             }
             GroupBox("01 · 음원 선택") {
                 VStack(alignment: .leading, spacing: 8) {
@@ -320,7 +320,7 @@ struct ContentView: View {
                         SecureField("Daily Song에서 사용하는 Gemini API 키", text: $studio.apiKey)
                         Button("키 저장") { studio.saveGeminiKey() }
                     }
-                    Text(studio.keySaved ? "API 키가 macOS 키체인에 저장되어 있습니다." : "키는 이 Mac의 키체인에 저장되며 프로젝트 파일에는 기록하지 않습니다.")
+                    Text(studio.keySaved ? "기존 Gemini 키가 macOS 키체인에 저장되어 있습니다." : (studio.apiKey.isEmpty ? "Daily Song에서 사용 중인 GEMINI_API_KEY를 자동으로 찾지 못하면 기존 키를 입력하세요." : "기존 실행 환경에서 Gemini 키를 찾았습니다. 키 저장을 누르면 키체인에 보관됩니다."))
                         .font(.caption).foregroundStyle(.secondary)
                     HStack {
                         Button { studio.analyzeTracksAndCreatePlaylist() } label: {
