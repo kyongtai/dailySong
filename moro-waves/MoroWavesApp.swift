@@ -87,6 +87,38 @@ final class Studio: ObservableObject {
         }
     }
 
+    private func loadOpenRouterKey() -> String? {
+        if let value = ProcessInfo.processInfo.environment["OPENROUTER_API_KEY"], !value.isEmpty {
+            return value.trimmingCharacters(in: .whitespacesAndNewlines)
+        }
+        let envFile = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("dailySong/.env")
+        if let contents = try? String(contentsOf: envFile, encoding: .utf8) {
+            for line in contents.components(separatedBy: .newlines) {
+                let trimmed = line.trimmingCharacters(in: .whitespacesAndNewlines)
+                if trimmed.hasPrefix("OPENROUTER_API_KEY=") {
+                    let value = String(trimmed.dropFirst("OPENROUTER_API_KEY=".count))
+                        .trimmingCharacters(in: CharacterSet(charactersIn: "\"' "))
+                    if !value.isEmpty { return value }
+                }
+            }
+        }
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: "/bin/launchctl")
+        process.arguments = ["getenv", "OPENROUTER_API_KEY"]
+        let pipe = Pipe()
+        process.standardOutput = pipe
+        process.standardError = Pipe()
+        do {
+            try process.run()
+            let data = pipe.fileHandleForReading.readDataToEndOfFile()
+            process.waitUntilExit()
+            if process.terminationStatus == 0,
+               let value = String(data: data, encoding: .utf8)?.trimmingCharacters(in: .whitespacesAndNewlines),
+               !value.isEmpty { return value }
+        } catch { }
+        return nil
+    }
+
     func generateAIBackground() {
         guard !isGeneratingImage else { return }
         let key = apiKey.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -100,7 +132,18 @@ final class Studio: ObservableObject {
                 let folder = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("dailySong/MoroWaves/Imports/Background")
                 try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
                 let destination = folder.appendingPathComponent("MORO-WAVES-\(Int(Date().timeIntervalSince1970)).png")
-                try await GeminiService.generateImage(prompt: prompt, key: key, destination: destination)
+                do {
+                    try await GeminiService.generateImage(prompt: prompt, key: key, destination: destination)
+                } catch {
+                    let apiError = error as NSError
+                    guard apiError.code == 429 else { throw error }
+                    guard let alternateKey = loadOpenRouterKey() else {
+                        throw NSError(domain: "MOROWAVES", code: 429, userInfo: [NSLocalizedDescriptionKey: "Gemini 이미지 생성 한도 초과(429). 대체 AI를 사용하려면 ~/dailySong/.env 파일에 OPENROUTER_API_KEY를 설정하세요."])
+                    }
+                    status = "Gemini 한도 초과. OpenRouter Seedream 4.5로 이미지 생성 중..."
+                    try await GeminiService.generateImageWithOpenRouter(prompt: prompt, key: alternateKey, destination: destination)
+                    status = "대체 AI(OpenRouter Seedream 4.5) 이미지 생성 완료. 후킹 타이틀을 적용합니다..."
+                }
                 let titled = folder.appendingPathComponent("MORO-WAVES-TITLE-\(Int(Date().timeIntervalSince1970)).png")
                 let title = hookTitle.trimmingCharacters(in: .whitespacesAndNewlines)
                 if !title.isEmpty {
