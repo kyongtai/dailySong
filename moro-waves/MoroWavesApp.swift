@@ -512,7 +512,6 @@ struct ContentView: View {
                     Text("PLAYLIST STUDIO").font(.caption).tracking(3).foregroundStyle(.secondary)
                 }
                 Spacer()
-                Button("로그 복사") { studio.copyLogs() }
                 Button("업데이트") { studio.updateApp() }
                 Text("GEMINI AI 0.2.0").font(.caption2).foregroundStyle(.secondary)
             }
