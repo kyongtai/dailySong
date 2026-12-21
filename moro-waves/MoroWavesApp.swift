@@ -37,7 +37,7 @@ final class Studio: ObservableObject {
         catch { status = "키 저장 실패: \(error.localizedDescription)" }
     }
 
-    func analyzeTracksAndCreatePlaylist() {
+    func analyzeTracksAndCreatePlaylist(generateImageAfter: Bool = true) {
         guard !isAnalyzing else { return }
         let key = apiKey.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !key.isEmpty else { status = "Gemini API 키를 입력하고 저장하세요."; return }
@@ -63,8 +63,12 @@ final class Studio: ObservableObject {
                     hashtagsText = (object["hashtags"] as? [String] ?? []).joined(separator: " ")
                     tracklistSummary = object["tracklist_summary"] as? String ?? ""
                 }
-                status = "유튜브 정보 생성 완료. AI 배경 이미지를 생성합니다..."
-                generateAIBackground()
+                if generateImageAfter {
+                    status = "유튜브 정보 생성 완료. AI 배경 이미지를 생성합니다..."
+                    generateAIBackground()
+                } else {
+                    status = "유튜브 정보 다시 생성 완료."
+                }
             } catch { status = "Gemini 분석 실패: \(error.localizedDescription)" }
             isAnalyzing = false
         }
@@ -361,7 +365,7 @@ struct ContentView: View {
                             Text("트랙 특징").font(.caption.bold())
                             Text(studio.tracklistSummary).font(.caption).foregroundStyle(.secondary).lineLimit(3)
                         }
-                        Button("유튜브 정보 다시 생성") { studio.analyzeTracksAndCreatePlaylist() }
+                        Button("유튜브 정보 다시 생성") { studio.analyzeTracksAndCreatePlaylist(generateImageAfter: false) }
                             .disabled(studio.tracks.isEmpty || studio.isAnalyzing || studio.isGeneratingImage || studio.apiKey.isEmpty)
                     } else {
                         Text("음원을 추가하면 Gemini가 트랙을 분석하고 유튜브 정보를 만든 뒤 이미지를 자동 생성합니다.")
