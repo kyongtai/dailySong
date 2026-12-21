@@ -14,7 +14,7 @@ final class Studio: ObservableObject {
     @Published var status = "음원을 선택하세요."
     @Published var isRendering = false
     @Published var outputURL: URL?
-    @Published var sourceFolder: URL = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("dailySong/Songs")
+    @Published var sourceFolder: URL = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("dailySong/songs")
     @Published var projectFolder: URL = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Documents/moro-waves/projects")
     @Published var ffmpegPath: String = ""
     @Published var projectName = "MORO WAVES Playlist"
@@ -123,6 +123,7 @@ final class Studio: ObservableObject {
         let panel = NSOpenPanel()
         panel.title = "플레이리스트에 추가할 음원 선택"
         panel.message = "MP3, M4A, WAV 등 음원 파일을 선택하세요."
+        panel.directoryURL = sourceFolder
         panel.allowedContentTypes = [.audio]
         panel.allowsMultipleSelection = true
         panel.canChooseDirectories = false
