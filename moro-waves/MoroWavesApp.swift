@@ -291,7 +291,7 @@ struct ContentView: View {
                     HStack {
                         Text(studio.sourceFolder.path).font(.caption).foregroundStyle(.secondary).lineLimit(1)
                         Spacer()
-                        Button("음원 추가") { studio.openAudioPicker() }
+                        Button("음원 추가") { studio.openAudioPicker() }.disabled(studio.isAnalyzing)
                     }
                     List {
                         ForEach(Array(studio.tracks.enumerated()), id: \.element.id) { i, track in
@@ -301,7 +301,7 @@ struct ContentView: View {
                                 Spacer()
                                 Button { studio.tracks.removeAll{$0.id == track.id} } label: { Image(systemName:"xmark.circle") }.buttonStyle(.plain)
                             }
-                        }.onMove { studio.tracks.move(fromOffsets:$0, toOffset:$1) }
+                        }.onMove { studio.tracks.move(fromOffsets:$0, toOffset:$1) }.disabled(studio.isAnalyzing)
                     }.frame(minHeight:150)
                     Text("목록 순서대로 이어 붙입니다. 원본 파일은 변경하지 않습니다.").font(.caption).foregroundStyle(.secondary)
                     ForEach(Array(studio.tracks.enumerated()), id: \.element.id) { i, track in
@@ -368,7 +368,7 @@ struct ContentView: View {
                 } label: {
                     if studio.isRendering { ProgressView().controlSize(.small); Text("영상 제작 중...") }
                     else { Image(systemName:"film"); Text("영상 제작 시작") }
-                }.disabled(studio.isRendering || studio.tracks.isEmpty || studio.background == nil)
+                }.disabled(studio.isRendering || studio.isAnalyzing || studio.isGeneratingImage || studio.tracks.isEmpty || studio.background == nil)
                 Button("완성 영상 재생") { studio.preview() }.disabled(studio.outputURL == nil)
                 Button("완성 영상 폴더 열기") { studio.openOutputFolder() }.disabled(studio.outputURL == nil)
                 Spacer()
