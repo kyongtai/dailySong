@@ -27,14 +27,35 @@ final class Studio: ObservableObject {
         status = ffmpegPath.isEmpty ? "FFmpeg가 필요합니다. 터미널에서 brew install ffmpeg 실행 후 앱을 다시 여세요." : "준비 완료 · \(tracks.count)곡 선택됨"
     }
 
+    func importCopy(_ url: URL, folder: URL) throws -> URL {
+        let fm = FileManager.default
+        try fm.createDirectory(at: folder, withIntermediateDirectories: true)
+        let ext = url.pathExtension.isEmpty ? "dat" : url.pathExtension
+        let dest = folder.appendingPathComponent("\(UUID().uuidString)-\(url.deletingPathExtension().lastPathComponent).\(ext)")
+        try fm.copyItem(at: url, to: dest)
+        return dest
+    }
+
     func add(_ urls: [URL]) {
-        for url in urls where !tracks.contains(where: {$0.url == url}) {
-            tracks.append(Track(url: url))
+        let staging = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Documents/moro-waves/imports/audio")
+        for url in urls {
+            let access = url.startAccessingSecurityScopedResource()
+            defer { if access { url.stopAccessingSecurityScopedResource() } }
+            do {
+                let copy = try importCopy(url, folder: staging)
+                tracks.append(Track(url: copy))
+            } catch { status = "음원 복사 실패: \(error.localizedDescription)" }
         }
         status = "\(tracks.count)곡 선택됨"
     }
 
-    func chooseBackground(_ url: URL) { background = url }
+    func chooseBackground(_ url: URL) {
+        let access = url.startAccessingSecurityScopedResource()
+        defer { if access { url.stopAccessingSecurityScopedResource() } }
+        do {
+            background = try importCopy(url, folder: FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Documents/moro-waves/imports/background"))
+        } catch { status = "배경 이미지 복사 실패: \(error.localizedDescription)" }
+    }
 
     func render() {
         guard !isRendering else { return }
@@ -81,8 +102,8 @@ final class Studio: ObservableObject {
                         throw NSError(domain:"MOROWAVES", code:Int(p.terminationStatus), userInfo:[NSLocalizedDescriptionKey:String(msg.suffix(1800))])
                     }
                 }
-                try run(["-y","-f","concat","-safe","0","-i",list.path,"-vn","-c:a","aac","-b:a","192k",joined.path])
-                try run(["-y","-loop","1","-framerate","30","-i",bgCopy.path,"-i",joined.path,"-c:v","libx264","-tune","stillimage","-pix_fmt","yuv420p","-vf","scale=1920:1080:force_original_aspect_ratio=decrease,pad=1920:1080:(ow-iw)/2:(oh-ih)/2","-r","30","-c:a","aac","-b:a","192k","-shortest","-movflags","+faststart",video.path])
+                try run(["-loglevel","error","-y","-f","concat","-safe","0","-i",list.path,"-vn","-c:a","aac","-b:a","192k",joined.path])
+                try run(["-loglevel","error","-y","-loop","1","-framerate","30","-i",bgCopy.path,"-i",joined.path,"-c:v","libx264","-tune","stillimage","-pix_fmt","yuv420p","-vf","scale=1920:1080:force_original_aspect_ratio=decrease,pad=1920:1080:(ow-iw)/2:(oh-ih)/2","-r","30","-c:a","aac","-b:a","192k","-shortest","-movflags","+faststart",video.path])
                 await MainActor.run {
                     self.outputURL = video
                     self.status = "영상 제작 완료: \(video.path)"
@@ -167,16 +188,12 @@ struct ContentView: View {
         .padding(20).frame(minWidth:700,minHeight:680)
         .fileImporter(isPresented:$showAudio, allowedContentTypes:[.audio], allowsMultipleSelection:true) { result in
             if case .success(let urls) = result {
-                let access = urls.filter{$0.startAccessingSecurityScopedResource()}
-                studio.add(access.isEmpty ? urls : access)
-                access.forEach{$0.stopAccessingSecurityScopedResource()}
+                studio.add(urls)
             }
         }
         .fileImporter(isPresented:$showImage, allowedContentTypes:[.image], allowsMultipleSelection:false) { result in
             if case .success(let urls) = result, let url = urls.first {
-                let access = url.startAccessingSecurityScopedResource()
                 studio.chooseBackground(url)
-                if access { url.stopAccessingSecurityScopedResource() }
             }
         }
     }
