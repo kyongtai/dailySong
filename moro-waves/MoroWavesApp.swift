@@ -549,7 +549,9 @@ struct ContentView: View {
                 Button("완성 영상 재생") { studio.preview() }.disabled(studio.outputURL == nil)
                 Button("완성 영상 폴더 열기") { studio.openOutputFolder() }.disabled(studio.outputURL == nil)
                 Spacer()
-                Button("FFmpeg 확인") { studio.locateFFmpeg() }
+                if studio.ffmpegPath.isEmpty {
+                    Button("FFmpeg 확인") { studio.locateFFmpeg() }
+                }
             }
 
             HStack(alignment: .top) {
