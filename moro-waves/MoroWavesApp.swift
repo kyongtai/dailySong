@@ -87,36 +87,42 @@ final class Studio: ObservableObject {
         }
     }
 
-    private func loadOpenRouterKey() -> String? {
-        if let value = ProcessInfo.processInfo.environment["OPENROUTER_API_KEY"], !value.isEmpty {
-            return value.trimmingCharacters(in: .whitespacesAndNewlines)
-        }
-        let envFile = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("dailySong/.env")
-        if let contents = try? String(contentsOf: envFile, encoding: .utf8) {
-            for line in contents.components(separatedBy: .newlines) {
-                let trimmed = line.trimmingCharacters(in: .whitespacesAndNewlines)
-                if trimmed.hasPrefix("OPENROUTER_API_KEY=") {
-                    let value = String(trimmed.dropFirst("OPENROUTER_API_KEY=".count))
-                        .trimmingCharacters(in: CharacterSet(charactersIn: "\"' "))
-                    if !value.isEmpty { return value }
+    private func loadCloudflareCredentials() -> (accountID: String, apiToken: String)? {
+        func readValue(_ name: String) -> String? {
+            if let value = ProcessInfo.processInfo.environment[name],
+               !value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                return value.trimmingCharacters(in: .whitespacesAndNewlines)
+            }
+            let envFile = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("dailySong/.env")
+            if let contents = try? String(contentsOf: envFile, encoding: .utf8) {
+                for line in contents.components(separatedBy: .newlines) {
+                    let trimmed = line.trimmingCharacters(in: .whitespacesAndNewlines)
+                    if trimmed.hasPrefix(name + "=") {
+                        let value = String(trimmed.dropFirst(name.count + 1))
+                            .trimmingCharacters(in: CharacterSet(charactersIn: "\"' "))
+                        if !value.isEmpty { return value }
+                    }
                 }
             }
+            let process = Process()
+            process.executableURL = URL(fileURLWithPath: "/bin/launchctl")
+            process.arguments = ["getenv", name]
+            let pipe = Pipe()
+            process.standardOutput = pipe
+            process.standardError = Pipe()
+            do {
+                try process.run()
+                let data = pipe.fileHandleForReading.readDataToEndOfFile()
+                process.waitUntilExit()
+                if process.terminationStatus == 0,
+                   let value = String(data: data, encoding: .utf8)?.trimmingCharacters(in: .whitespacesAndNewlines),
+                   !value.isEmpty { return value }
+            } catch { }
+            return nil
         }
-        let process = Process()
-        process.executableURL = URL(fileURLWithPath: "/bin/launchctl")
-        process.arguments = ["getenv", "OPENROUTER_API_KEY"]
-        let pipe = Pipe()
-        process.standardOutput = pipe
-        process.standardError = Pipe()
-        do {
-            try process.run()
-            let data = pipe.fileHandleForReading.readDataToEndOfFile()
-            process.waitUntilExit()
-            if process.terminationStatus == 0,
-               let value = String(data: data, encoding: .utf8)?.trimmingCharacters(in: .whitespacesAndNewlines),
-               !value.isEmpty { return value }
-        } catch { }
-        return nil
+        guard let accountID = readValue("CLOUDFLARE_ACCOUNT_ID"),
+              let apiToken = readValue("CLOUDFLARE_API_TOKEN") else { return nil }
+        return (accountID, apiToken)
     }
 
     func generateAIBackground() {
@@ -131,20 +137,20 @@ final class Studio: ObservableObject {
             do {
                 let folder = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("dailySong/MoroWaves/Imports/Background")
                 try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-                let destination = folder.appendingPathComponent("MORO-WAVES-\(Int(Date().timeIntervalSince1970)).png")
+                let destination = folder.appendingPathComponent("MORO-WAVES-\\(Int(Date().timeIntervalSince1970)).jpg")
                 do {
                     try await GeminiService.generateImage(prompt: prompt, key: key, destination: destination)
                 } catch {
                     let apiError = error as NSError
                     guard apiError.code == 429 else { throw error }
-                    guard let alternateKey = loadOpenRouterKey() else {
-                        throw NSError(domain: "MOROWAVES", code: 429, userInfo: [NSLocalizedDescriptionKey: "Gemini 이미지 생성 한도 초과(429). 대체 AI를 사용하려면 ~/dailySong/.env 파일에 OPENROUTER_API_KEY를 설정하세요."])
+                    guard let credentials = loadCloudflareCredentials() else {
+                        throw NSError(domain: "MOROWAVES", code: 429, userInfo: [NSLocalizedDescriptionKey: "Gemini 이미지 한도 초과. 무료 대체 AI를 사용하려면 ~/dailySong/.env에 CLOUDFLARE_ACCOUNT_ID와 CLOUDFLARE_API_TOKEN을 설정하세요."])
                     }
-                    status = "Gemini 한도 초과. OpenRouter Seedream 4.5로 이미지 생성 중..."
-                    try await GeminiService.generateImageWithOpenRouter(prompt: prompt, key: alternateKey, destination: destination)
-                    status = "대체 AI(OpenRouter Seedream 4.5) 이미지 생성 완료. 후킹 타이틀을 적용합니다..."
+                    status = "Gemini 한도 초과. Cloudflare 무료 FLUX.1 schnell로 대체 이미지 생성 중..."
+                    try await GeminiService.generateImageWithCloudflare(prompt: prompt, accountID: credentials.accountID, apiToken: credentials.apiToken, destination: destination)
+                    status = "무료 대체 AI(Cloudflare FLUX.1 schnell) 이미지 생성 완료. 후킹 타이틀을 적용합니다..."
                 }
-                let titled = folder.appendingPathComponent("MORO-WAVES-TITLE-\(Int(Date().timeIntervalSince1970)).png")
+                let titled = folder.appendingPathComponent("MORO-WAVES-TITLE-\\(Int(Date().timeIntervalSince1970)).png")
                 let title = hookTitle.trimmingCharacters(in: .whitespacesAndNewlines)
                 if !title.isEmpty {
                     try makeHookImage(source: destination, title: title, destination: titled)
@@ -153,11 +159,10 @@ final class Studio: ObservableObject {
                     background = destination
                 }
                 status = "AI 배경 이미지와 후킹 타이틀 생성 완료. 영상 제작을 시작할 수 있습니다."
-            } catch { status = "이미지 생성 실패: \(error.localizedDescription)" }
+            } catch { status = "이미지 생성 실패: \\(error.localizedDescription)" }
             isGeneratingImage = false
         }
     }
-
 
     func makeHookImage(source: URL, title: String, destination: URL) throws {
         guard let original = NSImage(contentsOf: source) else {
@@ -166,7 +171,20 @@ final class Studio: ObservableObject {
         let size = NSSize(width: 1920, height: 1080)
         let canvas = NSImage(size: size)
         canvas.lockFocus()
-        original.draw(in: NSRect(origin: .zero, size: size), from: .zero, operation: .sourceOver, fraction: 1)
+        let sourceSize = original.size
+        let targetAspect = size.width / size.height
+        let sourceAspect = sourceSize.width / sourceSize.height
+        var sourceRect = NSRect(origin: .zero, size: sourceSize)
+        if sourceAspect > targetAspect {
+            let cropWidth = sourceSize.height * targetAspect
+            sourceRect.origin.x = (sourceSize.width - cropWidth) / 2
+            sourceRect.size.width = cropWidth
+        } else if sourceAspect < targetAspect {
+            let cropHeight = sourceSize.width / targetAspect
+            sourceRect.origin.y = (sourceSize.height - cropHeight) / 2
+            sourceRect.size.height = cropHeight
+        }
+        original.draw(in: NSRect(origin: .zero, size: size), from: sourceRect, operation: .sourceOver, fraction: 1)
         let shade = NSGradient(colors: [NSColor.clear, NSColor.black.withAlphaComponent(0.68)])!
         shade.draw(in: NSRect(x: 0, y: 0, width: 1920, height: 430), angle: 90)
         let shadow = NSShadow()
