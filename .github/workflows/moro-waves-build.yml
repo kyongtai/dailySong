@@ -1,0 +1,21 @@
+name: MORO WAVES macOS App
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'moro-waves/**'
+      - '.github/workflows/moro-waves-build.yml'
+jobs:
+  build:
+    runs-on: macos-14
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build app
+        run: bash moro-waves/build.sh
+      - name: Package app
+        run: ditto -c -k --sequesterRsrc --keepParent 'moro-waves/build/MORO WAVES Playlist Studio.app' 'MORO-WAVES-macOS.zip'
+      - uses: actions/upload-artifact@v4
+        with:
+          name: MORO-WAVES-macOS
+          path: MORO-WAVES-macOS.zip
+          retention-days: 30
