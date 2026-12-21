@@ -135,7 +135,7 @@ enum GeminiService {
         You are a professional music supervisor analyzing a track for a MORO WAVES YouTube playlist.
         Listen to the supplied audio and return concise, evidence-based analysis as JSON only.
         Keys: track_name (infer only if audible/metadata unavailable; otherwise use filename), genre, mood, energy, estimated_bpm, instruments, vocal (instrumental/male/female/group/unclear), vocal_style, rap (yes/no/possible), language, production_texture, playlist_fit, standout_detail.
-        Do not invent lyrics, artists, or exact BPM if uncertain. Use Korean for descriptions, keep genre names bilingual where useful.
+        Write every descriptive field in natural, concise English for a global YouTube audience. Keep standard genre and production terminology in English. Preserve the original language when identifying the vocals or lyrics language. Do not invent lyrics, artists, or exact BPM if uncertain.
         """
         let payload: [String: Any] = [
             "contents": [[
@@ -155,11 +155,14 @@ enum GeminiService {
 
     static func createPlaylistMetadata(analyses: [String], key: String) async throws -> String {
         let prompt = """
-        아래는 MORO WAVES 플레이리스트에 포함할 각 트랙의 실제 오디오 분석이다.
-        공통 분위기와 곡별 차이를 종합해 서로 잘 어울리는 유튜브 플레이리스트를 기획해라.
-        제목은 검색 키워드와 클릭 후킹을 함께 고려하되 과장하지 말고, 설명은 트랙의 실제 특징에 근거한다.
-        이전 곡에서 흔히 쓰는 뻔한 표현을 피하고, 결과는 JSON만 반환한다.
-        keys: playlist_title, hook_title (이미지에 넣을 짧은 문구, 영어 2~6단어 권장), description, hashtags (문자열 배열), visual_prompt (16:9 유튜브 배경 이미지용, 글자/로고/워터마크 없이), overall_mood, tracklist_summary.
+        You are the global YouTube channel strategist and copywriter for MORO WAVES.
+        Create a cohesive playlist concept from the supplied real audio analyses.
+        IMPORTANT: Write ALL output values in fluent, natural English only. This includes playlist_title, hook_title, description, every hashtag, overall_mood, tracklist_summary, and visual_prompt. Never use Korean or mix languages in the metadata.
+        Optimize the title for global search and clicks by combining relevant genre/mood keywords with an evocative phrase. Keep it compelling but accurate; base the description on the actual tracks and avoid generic clichés.
+        Write a concise, engaging YouTube description. Include relevant listening moments, sound details, and a natural invitation to listen. Hashtags must be relevant English terms, returned as an array of strings beginning with #.
+        hook_title must be a punchy 2–6 word English phrase suitable for large thumbnail typography.
+        visual_prompt must describe a distinctive 16:9 YouTube playlist background image with no text, letters, logos, or watermarks.
+        Return valid JSON only, using these keys: playlist_title, hook_title, description, hashtags, visual_prompt, overall_mood, tracklist_summary.
         Track analyses:
         \(analyses.enumerated().map { "Track \($0.offset + 1):\n\($0.element)" }.joined(separator: "\n\n"))
         """
