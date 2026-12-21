@@ -138,17 +138,22 @@ final class Studio: ObservableObject {
                 let folder = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("dailySong/MoroWaves/Imports/Background")
                 try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
                 let destination = folder.appendingPathComponent("MORO-WAVES-\(Int(Date().timeIntervalSince1970)).jpg")
-                do {
-                    try await GeminiService.generateImage(prompt: prompt, key: key, destination: destination)
-                } catch {
-                    let apiError = error as NSError
-                    guard apiError.code == 429 else { throw error }
-                    guard let credentials = loadCloudflareCredentials() else {
-                        throw NSError(domain: "MOROWAVES", code: 429, userInfo: [NSLocalizedDescriptionKey: "Gemini 이미지 한도 초과. 무료 대체 AI를 사용하려면 ~/dailySong/.env에 CLOUDFLARE_ACCOUNT_ID와 CLOUDFLARE_API_TOKEN을 설정하세요."])
+                if let credentials = loadCloudflareCredentials() {
+                    status = "무료 AI 우선 사용: Cloudflare FLUX.1 schnell 이미지 생성 중..."
+                    do {
+                        try await GeminiService.generateImageWithCloudflare(prompt: prompt, accountID: credentials.accountID, apiToken: credentials.apiToken, destination: destination)
+                        status = "무료 AI(Cloudflare FLUX.1 schnell) 이미지 생성 완료. 후킹 타이틀을 적용합니다..."
+                    } catch {
+                        status = "Cloudflare 무료 AI 사용 불가. Gemini 이미지 생성으로 전환합니다..."
+                        do {
+                            try await GeminiService.generateImage(prompt: prompt, key: key, destination: destination)
+                        } catch {
+                            throw NSError(domain: "MOROWAVES", code: (error as NSError).code, userInfo: [NSLocalizedDescriptionKey: "무료 Cloudflare 이미지 생성에 실패한 뒤 Gemini 대체 생성도 실패했습니다: \\(error.localizedDescription)"])
+                        }
                     }
-                    status = "Gemini 한도 초과. Cloudflare 무료 FLUX.1 schnell로 대체 이미지 생성 중..."
-                    try await GeminiService.generateImageWithCloudflare(prompt: prompt, accountID: credentials.accountID, apiToken: credentials.apiToken, destination: destination)
-                    status = "무료 대체 AI(Cloudflare FLUX.1 schnell) 이미지 생성 완료. 후킹 타이틀을 적용합니다..."
+                } else {
+                    status = "Cloudflare 무료 AI 설정이 없어 Gemini 이미지 생성으로 진행합니다..."
+                    try await GeminiService.generateImage(prompt: prompt, key: key, destination: destination)
                 }
                 let titled = folder.appendingPathComponent("MORO-WAVES-TITLE-\(Int(Date().timeIntervalSince1970)).png")
                 let title = hookTitle.trimmingCharacters(in: .whitespacesAndNewlines)
