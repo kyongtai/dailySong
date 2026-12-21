@@ -13,7 +13,13 @@ struct Track: Identifiable, Hashable {
 final class Studio: ObservableObject {
     @Published var tracks: [Track] = []
     @Published var background: URL?
-    @Published var status = "음원을 선택하세요."
+    @Published var status = "음원을 선택하세요." {
+        didSet {
+            let stamp = DateFormatter.localizedString(from: Date(), dateStyle: .none, timeStyle: .medium)
+            logHistory += "[\(stamp)] \(status)\n"
+        }
+    }
+    @Published var logHistory = ""
     @Published var isRendering = false
     @Published var outputURL: URL?
     @Published var sourceFolder: URL = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("dailySong/songs")
@@ -31,6 +37,13 @@ final class Studio: ObservableObject {
     @Published var isGeneratingImage = false
 
     init() { locateFFmpeg() }
+
+    func copyLogs() {
+        let content = logHistory.isEmpty ? status : logHistory
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(content, forType: .string)
+        status = "로그를 클립보드에 복사했습니다."
+    }
 
     func saveGeminiKey() {
         do { try GeminiKeychain.save(apiKey.trimmingCharacters(in: .whitespacesAndNewlines)); keySaved = true; status = "Gemini API 키를 macOS 키체인에 저장했습니다." }
@@ -301,18 +314,20 @@ final class Studio: ObservableObject {
 
 struct ContentView: View {
     @StateObject private var studio = Studio()
+
     var body: some View {
-        ScrollView {
-        VStack(alignment: .leading, spacing: 16) {
+        VStack(alignment: .leading, spacing: 12) {
             HStack {
                 VStack(alignment: .leading, spacing: 4) {
                     Text("MORO WAVES").font(.system(size: 25, weight: .bold, design: .rounded))
                     Text("PLAYLIST STUDIO").font(.caption).tracking(3).foregroundStyle(.secondary)
                 }
                 Spacer()
+                Button("로그 복사") { studio.copyLogs() }
                 Button("업데이트") { studio.updateApp() }
                 Text("GEMINI AI 0.2.0").font(.caption2).foregroundStyle(.secondary)
             }
+
             GroupBox("01 · 음원 선택") {
                 VStack(alignment: .leading, spacing: 8) {
                     HStack {
@@ -320,24 +335,35 @@ struct ContentView: View {
                         Spacer()
                         Button("음원 추가") { studio.openAudioPicker() }.disabled(studio.isAnalyzing)
                     }
-                    List {
-                        ForEach(Array(studio.tracks.enumerated()), id: \.element.id) { i, track in
-                            HStack {
-                                Text(String(format:"%02d",i+1)).foregroundStyle(.secondary).frame(width:28)
-                                Text(track.url.deletingPathExtension().lastPathComponent).lineLimit(1)
-                                Spacer()
-                                Button { studio.tracks.removeAll{$0.id == track.id} } label: { Image(systemName:"xmark.circle") }.buttonStyle(.plain)
+                    ScrollView {
+                        LazyVStack(alignment: .leading, spacing: 5) {
+                            ForEach(Array(studio.tracks.enumerated()), id: \.element.id) { i, track in
+                                HStack {
+                                    Text(String(format: "%02d", i + 1)).foregroundStyle(.secondary).frame(width: 28)
+                                    Text(track.url.deletingPathExtension().lastPathComponent).lineLimit(1)
+                                    Spacer()
+                                    Button { studio.tracks.removeAll { $0.id == track.id } } label: {
+                                        Image(systemName: "xmark.circle")
+                                    }.buttonStyle(.plain)
+                                }
                             }
-                        }.onMove { studio.tracks.move(fromOffsets:$0, toOffset:$1) }.disabled(studio.isAnalyzing)
-                    }.frame(minHeight:150)
-                    Text("목록 순서대로 이어 붙입니다. 원본 파일은 변경하지 않습니다.").font(.caption).foregroundStyle(.secondary)
+                            .onMove { studio.tracks.move(fromOffsets: $0, toOffset: $1) }
+                            .disabled(studio.isAnalyzing)
+                        }
+                    }
+                    .frame(height: 170)
+                    .overlay(RoundedRectangle(cornerRadius: 6).stroke(Color.secondary.opacity(0.2)))
+                    Text("목록 순서대로 이어 붙입니다. 원본 파일은 변경하지 않습니다.")
+                        .font(.caption).foregroundStyle(.secondary)
                 }.padding(4)
             }
+
             GroupBox("02 · 유튜브 정보 및 배경 이미지") {
                 VStack(alignment: .leading, spacing: 8) {
                     HStack {
                         if let bg = studio.background {
-                            Image(nsImage: NSImage(contentsOf: bg) ?? NSImage()).resizable().scaledToFill().frame(width: 120, height: 68).clipped().cornerRadius(6)
+                            Image(nsImage: NSImage(contentsOf: bg) ?? NSImage())
+                                .resizable().scaledToFill().frame(width: 120, height: 68).clipped().cornerRadius(6)
                             Text(bg.lastPathComponent).lineLimit(1)
                         } else {
                             Text(studio.isGeneratingImage ? "AI 배경 이미지 생성 중..." : "음원 분석 후 배경 이미지가 자동 생성됩니다.")
@@ -347,17 +373,26 @@ struct ContentView: View {
                         Button("이미지 다시 생성") { studio.generateAIBackground() }
                             .disabled(studio.metadataJSON.isEmpty || studio.isAnalyzing || studio.isGeneratingImage || studio.apiKey.isEmpty)
                     }
+
                     if !studio.metadataJSON.isEmpty {
-                        TextField("유튜브 제목", text: $studio.projectName)
-                        TextField("이미지 후킹 타이틀", text: $studio.hookTitle)
-                        Text("설명").font(.caption.bold())
-                        Text(studio.playlistDescription).font(.caption).textSelection(.enabled).lineLimit(5)
-                        Text("해시태그").font(.caption.bold())
-                        Text(studio.hashtagsText).font(.caption).textSelection(.enabled)
-                        if !studio.tracklistSummary.isEmpty {
-                            Text("트랙 특징").font(.caption.bold())
-                            Text(studio.tracklistSummary).font(.caption).foregroundStyle(.secondary).lineLimit(3)
+                        ScrollView {
+                            VStack(alignment: .leading, spacing: 8) {
+                                TextField("유튜브 제목", text: $studio.projectName)
+                                TextField("이미지 후킹 타이틀", text: $studio.hookTitle)
+                                Text("설명").font(.caption.bold())
+                                Text(studio.playlistDescription).font(.caption).textSelection(.enabled)
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+                                Text("해시태그").font(.caption.bold())
+                                Text(studio.hashtagsText).font(.caption).textSelection(.enabled)
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+                                if !studio.tracklistSummary.isEmpty {
+                                    Text("트랙 특징").font(.caption.bold())
+                                    Text(studio.tracklistSummary).font(.caption).foregroundStyle(.secondary)
+                                        .frame(maxWidth: .infinity, alignment: .leading)
+                                }
+                            }.padding(.trailing, 4)
                         }
+                        .frame(height: 185)
                         Button("유튜브 정보 다시 생성") { studio.analyzeTracksAndCreatePlaylist(generateImageAfter: false) }
                             .disabled(studio.tracks.isEmpty || studio.isAnalyzing || studio.isGeneratingImage || studio.apiKey.isEmpty)
                     } else {
@@ -366,30 +401,38 @@ struct ContentView: View {
                     }
                 }.padding(4)
             }
+
             GroupBox("03 · 프로젝트") {
-                VStack(alignment:.leading,spacing:8) {
-                    TextField("영상 제목", text:$studio.projectName)
+                VStack(alignment: .leading, spacing: 8) {
+                    TextField("영상 제목", text: $studio.projectName)
                     Text("저장 위치: \(studio.projectFolder.path)").font(.caption).foregroundStyle(.secondary).lineLimit(2)
                     Text("출력: MP4 · 1920×1080 · H.264 / AAC").font(.caption).foregroundStyle(.secondary)
                 }.padding(4)
             }
+
             HStack {
                 Button {
                     studio.render()
                 } label: {
                     if studio.isRendering { ProgressView().controlSize(.small); Text("영상 제작 중...") }
-                    else { Image(systemName:"film"); Text("영상 제작 시작") }
+                    else { Image(systemName: "film"); Text("영상 제작 시작") }
                 }.disabled(studio.isRendering || studio.isAnalyzing || studio.isGeneratingImage || studio.tracks.isEmpty || studio.background == nil)
                 Button("완성 영상 재생") { studio.preview() }.disabled(studio.outputURL == nil)
                 Button("완성 영상 폴더 열기") { studio.openOutputFolder() }.disabled(studio.outputURL == nil)
                 Spacer()
                 Button("FFmpeg 확인") { studio.locateFFmpeg() }
             }
-            Text(studio.status).font(.caption).foregroundStyle(studio.status.hasPrefix("제작 실패") ? .red : .secondary).textSelection(.enabled).lineLimit(4)
+
+            HStack(alignment: .top) {
+                Text(studio.status).font(.caption)
+                    .foregroundStyle(studio.status.contains("실패") ? .red : .secondary)
+                    .textSelection(.enabled).lineLimit(2)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                Button("로그 복사") { studio.copyLogs() }.font(.caption)
+            }
         }
-        .padding(20)
-        }
-        .frame(minWidth:760,maxWidth:1100,minHeight:760,maxHeight:1000)
+        .padding(16)
+        .frame(minWidth: 760, maxWidth: 1100, minHeight: 760, maxHeight: 1000)
     }
 }
 
