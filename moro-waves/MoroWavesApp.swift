@@ -499,7 +499,7 @@ struct ContentView: View {
             }
         }
         .padding(16)
-        .frame(minWidth: 760, maxWidth: 1100, minHeight: 760, maxHeight: 1000)
+        .frame(minWidth: 760, maxWidth: 1100, minHeight: 760, maxHeight: 1000, alignment: .topLeading)
     }
 }
 
