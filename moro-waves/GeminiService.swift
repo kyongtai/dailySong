@@ -173,31 +173,32 @@ enum GeminiService {
         return text
     }
 
-    static func generateImageWithOpenRouter(prompt: String, key: String, destination: URL) async throws {
-        let url = URL(string: "https://openrouter.ai/api/v1/images")!
+    static func generateImageWithCloudflare(prompt: String, accountID: String, apiToken: String, destination: URL) async throws {
+        let model = "@cf/black-forest-labs/flux-1-schnell"
+        guard let url = URL(string: "https://api.cloudflare.com/client/v4/accounts/\\(accountID)/ai/run/\\(model)") else {
+            throw NSError(domain: "CloudflareAI", code: -1, userInfo: [NSLocalizedDescriptionKey: "Cloudflare 이미지 API 주소가 올바르지 않습니다."])
+        }
         var request = URLRequest(url: url)
         request.httpMethod = "POST"
-        request.timeoutInterval = 240
-        request.setValue("Bearer \(key)", forHTTPHeaderField: "Authorization")
+        request.timeoutInterval = 300
+        request.setValue("Bearer \\(apiToken)", forHTTPHeaderField: "Authorization")
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         request.httpBody = try JSONSerialization.data(withJSONObject: [
-            "model": "bytedance-seed/seedream-4.5",
             "prompt": prompt,
-            "aspect_ratio": "16:9",
-            "resolution": "1K",
-            "response_format": "b64_json"
+            "steps": 4
         ])
         let (data, response) = try await URLSession.shared.data(for: request)
         let status = (response as? HTTPURLResponse)?.statusCode ?? -1
         guard (200...299).contains(status) else {
             let detail = String(data: data, encoding: .utf8) ?? "응답을 읽을 수 없습니다."
-            throw NSError(domain: "OpenRouterImage", code: status, userInfo: [NSLocalizedDescriptionKey: "OpenRouter 이미지 생성 오류 (HTTP \(status)): \(String(detail.prefix(1400)))"])
+            throw NSError(domain: "CloudflareAI", code: status, userInfo: [NSLocalizedDescriptionKey: "Cloudflare 무료 이미지 생성 오류 (HTTP \\(status)): \\(String(detail.prefix(1600)))"])
         }
         guard let json = try JSONSerialization.jsonObject(with: data) as? [String: Any],
-              let images = json["data"] as? [[String: Any]],
-              let encoded = images.first?["b64_json"] as? String,
+              let result = json["result"] as? [String: Any],
+              let encoded = result["image"] as? String,
               let imageData = Data(base64Encoded: encoded) else {
-            throw NSError(domain: "OpenRouterImage", code: -1, userInfo: [NSLocalizedDescriptionKey: "OpenRouter 응답에 이미지 데이터가 없습니다."])
+            let detail = String(data: data, encoding: .utf8) ?? "응답을 읽을 수 없습니다."
+            throw NSError(domain: "CloudflareAI", code: -2, userInfo: [NSLocalizedDescriptionKey: "Cloudflare 응답에서 이미지 데이터를 찾을 수 없습니다. \\(String(detail.prefix(800)))"])
         }
         try imageData.write(to: destination, options: .atomic)
     }
