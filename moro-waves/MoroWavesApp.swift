@@ -14,7 +14,7 @@ final class Studio: ObservableObject {
     @Published var status = "음원을 선택하세요."
     @Published var isRendering = false
     @Published var outputURL: URL?
-    @Published var sourceFolder: URL = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Documents/dailySong/songs")
+    @Published var sourceFolder: URL = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("dailySong/Songs")
     @Published var projectFolder: URL = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Documents/moro-waves/projects")
     @Published var ffmpegPath: String = ""
     @Published var projectName = "MORO WAVES Playlist"
