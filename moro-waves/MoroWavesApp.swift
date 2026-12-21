@@ -302,6 +302,7 @@ final class Studio: ObservableObject {
 struct ContentView: View {
     @StateObject private var studio = Studio()
     var body: some View {
+        ScrollView {
         VStack(alignment: .leading, spacing: 16) {
             HStack {
                 VStack(alignment: .leading, spacing: 4) {
@@ -330,14 +331,6 @@ struct ContentView: View {
                         }.onMove { studio.tracks.move(fromOffsets:$0, toOffset:$1) }.disabled(studio.isAnalyzing)
                     }.frame(minHeight:150)
                     Text("목록 순서대로 이어 붙입니다. 원본 파일은 변경하지 않습니다.").font(.caption).foregroundStyle(.secondary)
-                    ForEach(Array(studio.tracks.enumerated()), id: \.element.id) { i, track in
-                        if let analysis = track.analysis {
-                            VStack(alignment: .leading, spacing: 3) {
-                                Text("TRACK \(i + 1) 분석").font(.caption.bold())
-                                Text(analysis).font(.system(.caption2, design: .monospaced)).foregroundStyle(.secondary).lineLimit(4)
-                            }.padding(.vertical, 3)
-                        }
-                    }
                 }.padding(4)
             }
             GroupBox("02 · 유튜브 정보 및 배경 이미지") {
@@ -394,7 +387,9 @@ struct ContentView: View {
             }
             Text(studio.status).font(.caption).foregroundStyle(studio.status.hasPrefix("제작 실패") ? .red : .secondary).textSelection(.enabled).lineLimit(4)
         }
-        .padding(20).frame(minWidth:760,minHeight:760)
+        .padding(20)
+        }
+        .frame(minWidth:760,minHeight:760,maxWidth:1100,maxHeight:1000)
     }
 }
 
