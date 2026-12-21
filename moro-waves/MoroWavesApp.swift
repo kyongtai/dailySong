@@ -14,6 +14,7 @@ struct Track: Identifiable, Hashable {
 @MainActor
 final class Studio: ObservableObject {
     @Published var tracks: [Track] = []
+    @Published var audioAddRevision = 0
     @Published var background: URL?
     @Published var status = "음원을 선택하세요." {
         didSet {
@@ -326,6 +327,7 @@ final class Studio: ObservableObject {
 
     func add(_ urls: [URL]) {
         let staging = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("dailySong/PlaylistStudioData/Imports/Audio")
+        let previousCount = tracks.count
         for url in urls {
             let access = url.startAccessingSecurityScopedResource()
             defer { if access { url.stopAccessingSecurityScopedResource() } }
@@ -334,6 +336,7 @@ final class Studio: ObservableObject {
                 tracks.append(Track(url: copy, originalURL: url))
             } catch { status = "음원 복사 실패: \(error.localizedDescription)" }
         }
+        if tracks.count > previousCount { audioAddRevision += 1 }
         status = "\(tracks.count)곡 추가됨. 음원 분석을 시작합니다..."
         if !tracks.isEmpty { analyzeTracksAndCreatePlaylist() }
     }
@@ -679,6 +682,9 @@ struct ContentView: View {
         }
         .padding(16)
         .frame(minWidth: 760, maxWidth: 1100, minHeight: 760, maxHeight: 1000, alignment: .topLeading)
+        .onChange(of: studio.audioAddRevision) { _ in
+            withAnimation(.easeInOut(duration: 0.2)) { isAudioExpanded = false }
+        }
     }
 }
 
