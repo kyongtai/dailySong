@@ -137,7 +137,7 @@ final class Studio: ObservableObject {
             do {
                 let folder = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("dailySong/MoroWaves/Imports/Background")
                 try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-                let destination = folder.appendingPathComponent("MORO-WAVES-\\(Int(Date().timeIntervalSince1970)).jpg")
+                let destination = folder.appendingPathComponent("MORO-WAVES-\(Int(Date().timeIntervalSince1970)).jpg")
                 do {
                     try await GeminiService.generateImage(prompt: prompt, key: key, destination: destination)
                 } catch {
@@ -150,7 +150,7 @@ final class Studio: ObservableObject {
                     try await GeminiService.generateImageWithCloudflare(prompt: prompt, accountID: credentials.accountID, apiToken: credentials.apiToken, destination: destination)
                     status = "무료 대체 AI(Cloudflare FLUX.1 schnell) 이미지 생성 완료. 후킹 타이틀을 적용합니다..."
                 }
-                let titled = folder.appendingPathComponent("MORO-WAVES-TITLE-\\(Int(Date().timeIntervalSince1970)).png")
+                let titled = folder.appendingPathComponent("MORO-WAVES-TITLE-\(Int(Date().timeIntervalSince1970)).png")
                 let title = hookTitle.trimmingCharacters(in: .whitespacesAndNewlines)
                 if !title.isEmpty {
                     try makeHookImage(source: destination, title: title, destination: titled)
@@ -159,7 +159,7 @@ final class Studio: ObservableObject {
                     background = destination
                 }
                 status = "AI 배경 이미지와 후킹 타이틀 생성 완료. 영상 제작을 시작할 수 있습니다."
-            } catch { status = "이미지 생성 실패: \\(error.localizedDescription)" }
+            } catch { status = "이미지 생성 실패: \(error.localizedDescription)" }
             isGeneratingImage = false
         }
     }
