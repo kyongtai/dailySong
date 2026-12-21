@@ -119,6 +119,14 @@ final class Studio: ObservableObject {
         if let outputURL { NSWorkspace.shared.open(outputURL) }
     }
 
+    func openOutputFolder() {
+        guard let outputURL else {
+            status = "먼저 영상을 제작하세요."
+            return
+        }
+        NSWorkspace.shared.activateFileViewerSelecting([outputURL])
+    }
+
     func openAudioPicker() {
         let panel = NSOpenPanel()
         panel.title = "플레이리스트에 추가할 음원 선택"
@@ -223,6 +231,7 @@ struct ContentView: View {
                     else { Image(systemName:"film"); Text("영상 제작 시작") }
                 }.disabled(studio.isRendering || studio.tracks.isEmpty || studio.background == nil)
                 Button("완성 영상 재생") { studio.preview() }.disabled(studio.outputURL == nil)
+                Button("완성 영상 폴더 열기") { studio.openOutputFolder() }.disabled(studio.outputURL == nil)
                 Spacer()
                 Button("FFmpeg 확인") { studio.locateFFmpeg() }
             }
