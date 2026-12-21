@@ -7,6 +7,7 @@ import AVFoundation
 struct Track: Identifiable, Hashable {
     let id = UUID()
     var url: URL
+    var originalURL: URL? = nil
     var analysis: String? = nil
 }
 
@@ -330,7 +331,7 @@ final class Studio: ObservableObject {
             defer { if access { url.stopAccessingSecurityScopedResource() } }
             do {
                 let copy = try importCopy(url, folder: staging)
-                tracks.append(Track(url: copy))
+                tracks.append(Track(url: copy, originalURL: url))
             } catch { status = "음원 복사 실패: \(error.localizedDescription)" }
         }
         status = "\(tracks.count)곡 추가됨. 음원 분석을 시작합니다..."
@@ -410,14 +411,36 @@ final class Studio: ObservableObject {
                 }
                 try run(["-loglevel","error","-y","-f","concat","-safe","0","-i",list.path,"-vn","-c:a","aac","-b:a","192k",joined.path])
                 try run(["-loglevel","error","-y","-loop","1","-framerate","30","-i",bgCopy.path,"-i",joined.path,"-c:v","libx264","-tune","stillimage","-pix_fmt","yuv420p","-vf","scale=1920:1080:force_original_aspect_ratio=decrease,pad=1920:1080:(ow-iw)/2:(oh-ih)/2","-r","30","-c:a","aac","-b:a","192k","-shortest","-movflags","+faststart",video.path])
-                // 영상 제작 성공 후 임시 가져오기 음원 파일을 정리합니다.
-                // UsedAudio에는 영상 제작에 사용한 음원 파일이 보관됩니다.
+                // 영상 제작이 완료된 경우에만 원본 음원을 UsedAudio로 이동합니다.
+                // 원본 이동에 실패하면 원본은 보존하고 프로젝트 복사본을 남깁니다.
+                var moveFailures: [String] = []
+                for (index, track) in selected.enumerated() {
+                    guard let original = track.originalURL, fm.fileExists(atPath: original.path) else { continue }
+                    let access = original.startAccessingSecurityScopedResource()
+                    defer { if access { original.stopAccessingSecurityScopedResource() } }
+                    let ext = original.pathExtension.isEmpty ? "audio" : original.pathExtension
+                    let baseName = original.deletingPathExtension().lastPathComponent
+                    var destination = audioDir.appendingPathComponent(String(format: "%02d-%@.%@", index + 1, baseName, ext))
+                    if fm.fileExists(atPath: destination.path) {
+                        destination = audioDir.appendingPathComponent(String(format: "%02d-%@-%@.%@", index + 1, baseName, UUID().uuidString, ext))
+                    }
+                    do {
+                        do { try fm.moveItem(at: original, to: destination) }
+                        catch {
+                            // 다른 볼륨 간 이동은 복사 후 원본 삭제 방식으로 처리합니다.
+                            try fm.copyItem(at: original, to: destination)
+                            try fm.removeItem(at: original)
+                        }
+                    } catch { moveFailures.append(original.lastPathComponent + ": " + error.localizedDescription) }
+                }
                 for track in selected where track.url.deletingLastPathComponent().lastPathComponent == "Audio" {
                     try? fm.removeItem(at: track.url)
                 }
                 await MainActor.run {
                     self.outputURL = video
-                    self.status = "영상 제작 완료: \(video.path)"
+                    self.status = moveFailures.isEmpty
+                        ? "영상 제작 완료. 사용한 원본 음원을 UsedAudio로 이동했습니다: \(video.path)"
+                        : "영상 제작 완료. 일부 원본 음원을 이동하지 못했습니다. 원본은 보존했고 프로젝트 복사본을 확인하세요. " + moveFailures.joined(separator: " / ")
                     self.isRendering = false
                 }
             } catch {
