@@ -81,16 +81,37 @@ enum GeminiService {
         request.setValue(key, forHTTPHeaderField: "x-goog-api-key")
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         request.httpBody = try JSONSerialization.data(withJSONObject: payload)
-        let (data, response) = try await URLSession.shared.data(for: request)
-        let status = (response as? HTTPURLResponse)?.statusCode ?? -1
-        guard (200...299).contains(status) else {
-            let detail = String(data: data, encoding: .utf8) ?? "응답을 읽을 수 없습니다."
-            throw NSError(domain: "GeminiAPI", code: status, userInfo: [NSLocalizedDescriptionKey: "Gemini API 오류 (HTTP \(status)): \(String(detail.prefix(1200)))"])
+        var lastError: Error?
+        for attempt in 0..<4 {
+            do {
+                let (data, response) = try await URLSession.shared.data(for: request)
+                let status = (response as? HTTPURLResponse)?.statusCode ?? -1
+                guard (200...299).contains(status) else {
+                    let detail = String(data: data, encoding: .utf8) ?? "응답을 읽을 수 없습니다."
+                    let message = "Gemini API 오류 (HTTP \(status)): \(String(detail.prefix(1200)))"
+                    let error = NSError(domain: "GeminiAPI", code: status, userInfo: [NSLocalizedDescriptionKey: message])
+                    if [429, 500, 502, 503, 504].contains(status), attempt < 3 {
+                        lastError = error
+                        try await Task.sleep(nanoseconds: UInt64(1 << attempt) * 1_000_000_000)
+                        continue
+                    }
+                    throw error
+                }
+                guard let json = try JSONSerialization.jsonObject(with: data) as? [String: Any] else {
+                    throw NSError(domain: "GeminiAPI", code: -1, userInfo: [NSLocalizedDescriptionKey: "Gemini 응답 형식이 올바르지 않습니다."])
+                }
+                return json
+            } catch {
+                let nsError = error as NSError
+                if nsError.domain == NSURLErrorDomain, attempt < 3 {
+                    lastError = error
+                    try await Task.sleep(nanoseconds: UInt64(1 << attempt) * 1_000_000_000)
+                    continue
+                }
+                throw error
+            }
         }
-        guard let json = try JSONSerialization.jsonObject(with: data) as? [String: Any] else {
-            throw NSError(domain: "GeminiAPI", code: -1, userInfo: [NSLocalizedDescriptionKey: "Gemini 응답 형식이 올바르지 않습니다."])
-        }
-        return json
+        throw lastError ?? NSError(domain: "GeminiAPI", code: 503, userInfo: [NSLocalizedDescriptionKey: "Gemini 서버가 반복해서 응답하지 않습니다. 잠시 후 다시 시도하세요."])
     }
 
     private static func responseParts(_ json: [String: Any]) -> [[String: Any]] {
