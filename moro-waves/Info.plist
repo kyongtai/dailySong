@@ -4,10 +4,10 @@
 <key>CFBundleName</key><string>MORO WAVES Playlist Studio</string>
 <key>CFBundleDisplayName</key><string>MORO WAVES Playlist Studio</string>
 <key>CFBundleIdentifier</key><string>com.morowaves.playliststudio</string>
-<key>CFBundleVersion</key><string>0.1.0</string>
-<key>CFBundleShortVersionString</key><string>0.1.0</string>
+<key>CFBundleExecutable</key><string>MoroWavesPlaylistStudio</string>
+<key>CFBundleVersion</key><string>0.1.1</string>
+<key>CFBundleShortVersionString</key><string>0.1.1</string>
 <key>CFBundlePackageType</key><string>APPL</string>
 <key>LSMinimumSystemVersion</key><string>13.0</string>
 <key>NSHighResolutionCapable</key><true/>
-<key>NSAppleEventsUsageDescription</key><string>Not used.</string>
 </dict></plist>
