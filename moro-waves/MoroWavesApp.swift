@@ -118,12 +118,53 @@ final class Studio: ObservableObject {
     func preview() {
         if let outputURL { NSWorkspace.shared.open(outputURL) }
     }
+
+    func openAudioPicker() {
+        let panel = NSOpenPanel()
+        panel.title = "플레이리스트에 추가할 음원 선택"
+        panel.message = "MP3, M4A, WAV 등 음원 파일을 선택하세요."
+        panel.allowedContentTypes = [.audio]
+        panel.allowsMultipleSelection = true
+        panel.canChooseDirectories = false
+        panel.canChooseFiles = true
+        guard panel.runModal() == .OK else { return }
+        add(panel.urls)
+    }
+
+    func openSourceFolder() {
+        do {
+            try FileManager.default.createDirectory(at: sourceFolder, withIntermediateDirectories: true)
+            NSWorkspace.shared.activateFileViewerSelecting([sourceFolder])
+        } catch {
+            status = "음원 폴더를 열 수 없습니다: \(error.localizedDescription)"
+        }
+    }
+
+    func updateApp() {
+        let root = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("dailySong")
+        let script = root.appendingPathComponent("macos/update_moro_waves_client.sh")
+        guard FileManager.default.fileExists(atPath: script.path) else {
+            status = "업데이트 파일을 찾을 수 없습니다. ~/dailySong 저장소 위치를 확인하세요."
+            return
+        }
+        do {
+            let process = Process()
+            process.executableURL = URL(fileURLWithPath: "/bin/bash")
+            process.arguments = [script.path]
+            process.currentDirectoryURL = root
+            try process.run()
+            status = "업데이트를 시작했습니다. 앱이 종료된 뒤 최신 버전으로 다시 실행됩니다."
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) {
+                NSApp.terminate(nil)
+            }
+        } catch {
+            status = "업데이트 시작 실패: \(error.localizedDescription)"
+        }
+    }
 }
 
 struct ContentView: View {
     @StateObject private var studio = Studio()
-    @State private var showAudio = false
-    @State private var showImage = false
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
             HStack {
@@ -132,15 +173,16 @@ struct ContentView: View {
                     Text("PLAYLIST STUDIO").font(.caption).tracking(3).foregroundStyle(.secondary)
                 }
                 Spacer()
-                Text("VIDEO TEST 0.1").font(.caption2).foregroundStyle(.secondary)
+                Button("업데이트") { studio.updateApp() }
+                Text("VIDEO TEST 0.2").font(.caption2).foregroundStyle(.secondary)
             }
             GroupBox("01 · 음원 선택") {
                 VStack(alignment: .leading, spacing: 8) {
                     HStack {
                         Text(studio.sourceFolder.path).font(.caption).foregroundStyle(.secondary).lineLimit(1)
                         Spacer()
-                        Button("음원 추가") { showAudio = true }
-                        Button("폴더 열기") { NSWorkspace.shared.open(studio.sourceFolder) }
+                        Button("음원 추가") { studio.openAudioPicker() }
+                        Button("폴더 열기") { studio.openSourceFolder() }
                     }
                     List {
                         ForEach(Array(studio.tracks.enumerated()), id: \.element.id) { i, track in
@@ -162,7 +204,16 @@ struct ContentView: View {
                         Text(bg.lastPathComponent).lineLimit(1)
                     } else { Text("배경 이미지가 선택되지 않았습니다.").foregroundStyle(.secondary) }
                     Spacer()
-                    Button("이미지 선택") { showImage = true }
+                    Button("이미지 선택") {
+                        let panel = NSOpenPanel()
+                        panel.title = "영상 배경 이미지 선택"
+                        panel.allowedContentTypes = [.image]
+                        panel.allowsMultipleSelection = false
+                        panel.canChooseDirectories = false
+                        if panel.runModal() == .OK, let url = panel.url {
+                            studio.chooseBackground(url)
+                        }
+                    }
                 }.padding(4)
             }
             GroupBox("03 · 프로젝트") {
@@ -186,16 +237,6 @@ struct ContentView: View {
             Text(studio.status).font(.caption).foregroundStyle(studio.status.hasPrefix("제작 실패") ? .red : .secondary).textSelection(.enabled).lineLimit(4)
         }
         .padding(20).frame(minWidth:700,minHeight:680)
-        .fileImporter(isPresented:$showAudio, allowedContentTypes:[.audio], allowsMultipleSelection:true) { result in
-            if case .success(let urls) = result {
-                studio.add(urls)
-            }
-        }
-        .fileImporter(isPresented:$showImage, allowedContentTypes:[.image], allowsMultipleSelection:false) { result in
-            if case .success(let urls) = result, let url = urls.first {
-                studio.chooseBackground(url)
-            }
-        }
     }
 }
 
