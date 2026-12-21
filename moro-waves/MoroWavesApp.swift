@@ -179,7 +179,16 @@ final class Studio: ObservableObject {
         let ffmpeg = ffmpegPath
         let base = projectFolder
         let name = projectName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? "Playlist" : projectName
-        let savedMetadata = metadataJSON
+        var savedMetadata = metadataJSON
+        if let data = metadataJSON.data(using: .utf8),
+           var object = try? JSONSerialization.jsonObject(with: data) as? [String: Any] {
+            object["playlist_title"] = projectName
+            object["hook_title"] = hookTitle
+            object["description"] = playlistDescription
+            object["hashtags"] = hashtagsText.split(whereSeparator: { $0.isWhitespace }).map(String.init)
+            if let updated = try? JSONSerialization.data(withJSONObject: object, options: [.prettyPrinted, .sortedKeys]),
+               let text = String(data: updated, encoding: .utf8) { savedMetadata = text }
+        }
         Task.detached(priority: .userInitiated) {
             do {
                 let fm = FileManager.default
