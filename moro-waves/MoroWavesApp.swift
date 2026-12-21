@@ -373,7 +373,7 @@ struct ContentView: View {
                     }
                 }.padding(4)
             }
-            GroupBox("03 · 프로젝트") {            GroupBox("03 · 프로젝트") {
+            GroupBox("03 · 프로젝트") {
                 VStack(alignment:.leading,spacing:8) {
                     TextField("영상 제목", text:$studio.projectName)
                     Text("저장 위치: \(studio.projectFolder.path)").font(.caption).foregroundStyle(.secondary).lineLimit(2)
