@@ -22,6 +22,27 @@ enum GeminiKeychain {
         }
     }
 
+    static func loadExisting() -> String? {
+        if let environmentKey = ProcessInfo.processInfo.environment["GEMINI_API_KEY"], !environmentKey.isEmpty {
+            return environmentKey
+        }
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: "/bin/launchctl")
+        process.arguments = ["getenv", "GEMINI_API_KEY"]
+        let pipe = Pipe()
+        process.standardOutput = pipe
+        process.standardError = Pipe()
+        do {
+            try process.run()
+            let data = pipe.fileHandleForReading.readDataToEndOfFile()
+            process.waitUntilExit()
+            if process.terminationStatus == 0,
+               let value = String(data: data, encoding: .utf8)?.trimmingCharacters(in: .whitespacesAndNewlines),
+               !value.isEmpty { return value }
+        } catch { }
+        return load()
+    }
+
     static func load() -> String? {
         let query: [String: Any] = [
             kSecClass as String: kSecClassGenericPassword,
