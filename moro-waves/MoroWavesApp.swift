@@ -381,6 +381,9 @@ final class Studio: ObservableObject {
 
 struct ContentView: View {
     @StateObject private var studio = Studio()
+    @State private var isAudioExpanded = true
+    @State private var isYouTubeExpanded = true
+    @State private var isProjectExpanded = true
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -395,7 +398,8 @@ struct ContentView: View {
                 Text("GEMINI AI 0.2.0").font(.caption2).foregroundStyle(.secondary)
             }
 
-            GroupBox("01 · 음원 선택") {
+            GroupBox {
+                if isAudioExpanded {
                 VStack(alignment: .leading, spacing: 8) {
                     HStack {
                         Text(studio.sourceFolder.path).font(.caption).foregroundStyle(.secondary).lineLimit(1)
@@ -423,9 +427,19 @@ struct ContentView: View {
                     Text("목록 순서대로 이어 붙입니다. 원본 파일은 변경하지 않습니다.")
                         .font(.caption).foregroundStyle(.secondary)
                 }.padding(4)
+            }            } label: {
+                HStack {
+                    Text("01 · 음원 선택")
+                    Spacer()
+                    Button(isAudioExpanded ? "접기" : "펼치기") {
+                        withAnimation(.easeInOut(duration: 0.2)) { isAudioExpanded.toggle() }
+                    }
+                    .buttonStyle(.borderless)
+                }
             }
 
-            GroupBox("02 · 유튜브 정보 및 배경 이미지") {
+            GroupBox {
+                if isYouTubeExpanded {
                 VStack(alignment: .leading, spacing: 8) {
                     HStack {
                         if let bg = studio.background {
@@ -467,14 +481,33 @@ struct ContentView: View {
                             .font(.caption).foregroundStyle(.secondary)
                     }
                 }.padding(4)
+            }            } label: {
+                HStack {
+                    Text("02 · 유튜브 정보 및 배경 이미지")
+                    Spacer()
+                    Button(isYouTubeExpanded ? "접기" : "펼치기") {
+                        withAnimation(.easeInOut(duration: 0.2)) { isYouTubeExpanded.toggle() }
+                    }
+                    .buttonStyle(.borderless)
+                }
             }
 
-            GroupBox("03 · 프로젝트") {
+            GroupBox {
+                if isProjectExpanded {
                 VStack(alignment: .leading, spacing: 8) {
                     TextField("영상 제목", text: $studio.projectName)
                     Text("저장 위치: \(studio.projectFolder.path)").font(.caption).foregroundStyle(.secondary).lineLimit(2)
                     Text("출력: MP4 · 1920×1080 · H.264 / AAC").font(.caption).foregroundStyle(.secondary)
                 }.padding(4)
+            }            } label: {
+                HStack {
+                    Text("03 · 프로젝트")
+                    Spacer()
+                    Button(isProjectExpanded ? "접기" : "펼치기") {
+                        withAnimation(.easeInOut(duration: 0.2)) { isProjectExpanded.toggle() }
+                    }
+                    .buttonStyle(.borderless)
+                }
             }
 
             HStack {
