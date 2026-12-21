@@ -8,7 +8,7 @@ EXECUTABLE="MoroWavesPlaylistStudio"
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 
-/usr/bin/swiftc -O -parse-as-library "$ROOT/MoroWavesApp.swift" -o "$APP/Contents/MacOS/$EXECUTABLE" -framework SwiftUI -framework AppKit
+/usr/bin/swiftc -O -parse-as-library "$ROOT/MoroWavesApp.swift" "$ROOT/GeminiService.swift" -o "$APP/Contents/MacOS/$EXECUTABLE" -framework SwiftUI -framework AppKit -framework Security
 cp "$ROOT/Info.plist" "$APP/Contents/Info.plist"
 
 PLIST_EXECUTABLE=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$APP/Contents/Info.plist")
