@@ -53,7 +53,7 @@ final class Studio: ObservableObject {
 
     private func trackTitle(from url: URL) -> String {
         let filename = url.deletingPathExtension().lastPathComponent
-        let pattern = #"\\d{4}-\\d{2}-\\d{2}_(.+)$"#
+        let pattern = #"\d{4}-\d{2}-\d{2}_(.+)$"#
         if let regex = try? NSRegularExpression(pattern: pattern),
            let match = regex.firstMatch(in: filename, range: NSRange(filename.startIndex..., in: filename)),
            let range = Range(match.range(at: 1), in: filename) {
@@ -73,7 +73,7 @@ final class Studio: ObservableObject {
             let line = String(format: "%02d:%02d:%02d %@", hours, minutes, secs, trackTitle(from: track.url))
             if seconds.isFinite && seconds > 0 { elapsed += seconds }
             return line
-        }.joined(separator: "\\n")
+        }.joined(separator: "\n")
     }
 
     func analyzeTracksAndCreatePlaylist(generateImageAfter: Bool = true) {
@@ -100,7 +100,7 @@ final class Studio: ObservableObject {
                     hookTitle = object["hook_title"] as? String ?? projectName
                     let generatedDescription = object["description"] as? String ?? ""
                     let timestampList = formattedTracklist()
-                    playlistDescription = generatedDescription + (timestampList.isEmpty ? "" : "\\n\\nTracklist\\n" + timestampList)
+                    playlistDescription = generatedDescription + (timestampList.isEmpty ? "" : "\n\nTracklist\n" + timestampList)
                     hashtagsText = (object["hashtags"] as? [String] ?? []).joined(separator: " ")
                     tracklistSummary = object["tracklist_summary"] as? String ?? ""
                 }
