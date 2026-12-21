@@ -219,23 +219,45 @@ final class Studio: ObservableObject {
             sourceRect.size.height = cropHeight
         }
         original.draw(in: NSRect(origin: .zero, size: size), from: sourceRect, operation: .sourceOver, fraction: 1)
-        let shade = NSGradient(colors: [NSColor.clear, NSColor.black.withAlphaComponent(0.68)])!
-        shade.draw(in: NSRect(x: 0, y: 0, width: 1920, height: 430), angle: 90)
-        let shadow = NSShadow()
-        shadow.shadowColor = NSColor.black.withAlphaComponent(0.7)
-        shadow.shadowBlurRadius = 12
-        shadow.shadowOffset = NSSize(width: 0, height: -3)
-        let paragraph = NSMutableParagraphStyle()
-        paragraph.alignment = .center
-        paragraph.lineBreakMode = .byWordWrapping
-        let attributes: [NSAttributedString.Key: Any] = [
-            .font: NSFont.systemFont(ofSize: 76, weight: .bold),
-            .foregroundColor: NSColor.white,
-            .paragraphStyle: paragraph,
-            .shadow: shadow,
-            .kern: 2.0
+        // Cinematic editorial typography: a soft lower gradient, series label, accent rule and oversized title.
+        let shade = NSGradient(colors: [
+            NSColor.black.withAlphaComponent(0.02),
+            NSColor.black.withAlphaComponent(0.18),
+            NSColor.black.withAlphaComponent(0.82)
+        ])!
+        shade.draw(in: NSRect(x: 0, y: 0, width: 1920, height: 520), angle: 90)
+
+        let left: CGFloat = 132
+        let labelParagraph = NSMutableParagraphStyle()
+        labelParagraph.alignment = .left
+        let labelAttributes: [NSAttributedString.Key: Any] = [
+            .font: NSFont(name: "AvenirNext-DemiBold", size: 23) ?? NSFont.systemFont(ofSize: 23, weight: .semibold),
+            .foregroundColor: NSColor.white.withAlphaComponent(0.88),
+            .paragraphStyle: labelParagraph,
+            .kern: 6.0
         ]
-        NSAttributedString(string: title, attributes: attributes).draw(in: NSRect(x: 120, y: 105, width: 1680, height: 220))
+        NSAttributedString(string: "M O R O   W A V E S   /   PLAYLIST", attributes: labelAttributes)
+            .draw(in: NSRect(x: left, y: 340, width: 1500, height: 42))
+
+        NSColor(calibratedRed: 0.88, green: 0.72, blue: 0.48, alpha: 1).setFill()
+        NSBezierPath(roundedRect: NSRect(x: left, y: 310, width: 92, height: 5), xRadius: 2.5, yRadius: 2.5).fill()
+
+        let titleParagraph = NSMutableParagraphStyle()
+        titleParagraph.alignment = .left
+        titleParagraph.lineBreakMode = .byWordWrapping
+        let shadow = NSShadow()
+        shadow.shadowColor = NSColor.black.withAlphaComponent(0.55)
+        shadow.shadowBlurRadius = 16
+        shadow.shadowOffset = NSSize(width: 0, height: -3)
+        let titleAttributes: [NSAttributedString.Key: Any] = [
+            .font: NSFont(name: "AvenirNext-Bold", size: 88) ?? NSFont.systemFont(ofSize: 88, weight: .bold),
+            .foregroundColor: NSColor.white,
+            .paragraphStyle: titleParagraph,
+            .shadow: shadow,
+            .kern: 0.8
+        ]
+        NSAttributedString(string: title.uppercased(), attributes: titleAttributes)
+            .draw(in: NSRect(x: left, y: 105, width: 1640, height: 190))
         canvas.unlockFocus()
         guard let tiff = canvas.tiffRepresentation,
               let bitmap = NSBitmapImageRep(data: tiff),
