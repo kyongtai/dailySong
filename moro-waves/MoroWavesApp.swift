@@ -2,6 +2,7 @@ import SwiftUI
 import AppKit
 import UniformTypeIdentifiers
 import Security
+import AVFoundation
 
 struct Track: Identifiable, Hashable {
     let id = UUID()
@@ -50,6 +51,31 @@ final class Studio: ObservableObject {
         catch { status = "키 저장 실패: \(error.localizedDescription)" }
     }
 
+    private func trackTitle(from url: URL) -> String {
+        let filename = url.deletingPathExtension().lastPathComponent
+        let pattern = #"\\d{4}-\\d{2}-\\d{2}_(.+)$"#
+        if let regex = try? NSRegularExpression(pattern: pattern),
+           let match = regex.firstMatch(in: filename, range: NSRange(filename.startIndex..., in: filename)),
+           let range = Range(match.range(at: 1), in: filename) {
+            return String(filename[range]).replacingOccurrences(of: "_", with: " ")
+        }
+        return filename
+    }
+
+    private func formattedTracklist() -> String {
+        var elapsed: Double = 0
+        return tracks.map { track in
+            let seconds = max(0, AVURLAsset(url: track.url).duration.seconds)
+            let timestamp = Int(elapsed.rounded(.down))
+            let hours = timestamp / 3600
+            let minutes = (timestamp % 3600) / 60
+            let secs = timestamp % 60
+            let line = String(format: "%02d:%02d:%02d %@", hours, minutes, secs, trackTitle(from: track.url))
+            if seconds.isFinite && seconds > 0 { elapsed += seconds }
+            return line
+        }.joined(separator: "\\n")
+    }
+
     func analyzeTracksAndCreatePlaylist(generateImageAfter: Bool = true) {
         guard !isAnalyzing else { return }
         let key = apiKey.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -72,7 +98,9 @@ final class Studio: ObservableObject {
                 if let data = metadata.data(using: .utf8), let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any] {
                     projectName = object["playlist_title"] as? String ?? projectName
                     hookTitle = object["hook_title"] as? String ?? projectName
-                    playlistDescription = object["description"] as? String ?? ""
+                    let generatedDescription = object["description"] as? String ?? ""
+                    let timestampList = formattedTracklist()
+                    playlistDescription = generatedDescription + (timestampList.isEmpty ? "" : "\\n\\nTracklist\\n" + timestampList)
                     hashtagsText = (object["hashtags"] as? [String] ?? []).joined(separator: " ")
                     tracklistSummary = object["tracklist_summary"] as? String ?? ""
                 }
