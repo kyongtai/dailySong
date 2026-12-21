@@ -26,6 +26,16 @@ enum GeminiKeychain {
         if let environmentKey = ProcessInfo.processInfo.environment["GEMINI_API_KEY"], !environmentKey.isEmpty {
             return environmentKey
         }
+        let envFile = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("dailySong/.env")
+        if let contents = try? String(contentsOf: envFile, encoding: .utf8) {
+            for line in contents.components(separatedBy: .newlines) {
+                let trimmed = line.trimmingCharacters(in: .whitespacesAndNewlines)
+                if trimmed.hasPrefix("GEMINI_API_KEY=") {
+                    let value = String(trimmed.dropFirst("GEMINI_API_KEY=".count)).trimmingCharacters(in: CharacterSet(charactersIn: "\"' "))
+                    if !value.isEmpty { return value }
+                }
+            }
+        }
         let process = Process()
         process.executableURL = URL(fileURLWithPath: "/bin/launchctl")
         process.arguments = ["getenv", "GEMINI_API_KEY"]
