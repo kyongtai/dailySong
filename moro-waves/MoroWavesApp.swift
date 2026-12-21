@@ -24,7 +24,7 @@ final class Studio: ObservableObject {
     @Published var isRendering = false
     @Published var outputURL: URL?
     @Published var sourceFolder: URL = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("dailySong/songs")
-    @Published var projectFolder: URL = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("dailySong/MoroWaves")
+    @Published var projectFolder: URL = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("dailySong/PlaylistStudioData")
     @Published var ffmpegPath: String = ""
     @Published var projectName = "MORO WAVES Playlist"
     @Published var apiKey = GeminiKeychain.loadExisting() ?? ""
@@ -43,7 +43,24 @@ final class Studio: ObservableObject {
     @Published var isAnalyzing = false
     @Published var isGeneratingImage = false
 
-    init() { locateFFmpeg() }
+    init() {
+        migrateProjectDataFolder()
+        locateFFmpeg()
+    }
+
+    private func migrateProjectDataFolder() {
+        let fm = FileManager.default
+        let home = fm.homeDirectoryForCurrentUser
+        let oldFolder = home.appendingPathComponent("dailySong/MoroWaves")
+        let newFolder = home.appendingPathComponent("dailySong/PlaylistStudioData")
+        guard !fm.fileExists(atPath: newFolder.path),
+              fm.fileExists(atPath: oldFolder.path) else { return }
+        do {
+            try fm.moveItem(at: oldFolder, to: newFolder)
+        } catch {
+            status = "기존 프로젝트 폴더 이전 실패: \(error.localizedDescription)"
+        }
+    }
 
     func copyLogs() {
         let content = logHistory.isEmpty ? status : logHistory
@@ -187,7 +204,7 @@ final class Studio: ObservableObject {
         status = "Gemini가 플레이리스트 배경 이미지를 생성하고 있습니다..."
         Task {
             do {
-                let folder = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("dailySong/MoroWaves/Imports/Background")
+                let folder = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("dailySong/PlaylistStudioData/Imports/Background")
                 try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
                 let destination = folder.appendingPathComponent("MORO-WAVES-\(Int(Date().timeIntervalSince1970)).jpg")
                 if let credentials = loadCloudflareCredentials() {
@@ -307,7 +324,7 @@ final class Studio: ObservableObject {
     }
 
     func add(_ urls: [URL]) {
-        let staging = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("dailySong/MoroWaves/Imports/Audio")
+        let staging = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("dailySong/PlaylistStudioData/Imports/Audio")
         for url in urls {
             let access = url.startAccessingSecurityScopedResource()
             defer { if access { url.stopAccessingSecurityScopedResource() } }
@@ -324,7 +341,7 @@ final class Studio: ObservableObject {
         let access = url.startAccessingSecurityScopedResource()
         defer { if access { url.stopAccessingSecurityScopedResource() } }
         do {
-            background = try importCopy(url, folder: FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("dailySong/MoroWaves/Imports/Background"))
+            background = try importCopy(url, folder: FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("dailySong/PlaylistStudioData/Imports/Background"))
         } catch { status = "배경 이미지 복사 실패: \(error.localizedDescription)" }
     }
 
@@ -393,6 +410,11 @@ final class Studio: ObservableObject {
                 }
                 try run(["-loglevel","error","-y","-f","concat","-safe","0","-i",list.path,"-vn","-c:a","aac","-b:a","192k",joined.path])
                 try run(["-loglevel","error","-y","-loop","1","-framerate","30","-i",bgCopy.path,"-i",joined.path,"-c:v","libx264","-tune","stillimage","-pix_fmt","yuv420p","-vf","scale=1920:1080:force_original_aspect_ratio=decrease,pad=1920:1080:(ow-iw)/2:(oh-ih)/2","-r","30","-c:a","aac","-b:a","192k","-shortest","-movflags","+faststart",video.path])
+                // 영상 제작 성공 후 임시 가져오기 음원 파일을 정리합니다.
+                // UsedAudio에는 영상 제작에 사용한 음원 파일이 보관됩니다.
+                for track in selected where track.url.deletingLastPathComponent().lastPathComponent == "Audio" {
+                    try? fm.removeItem(at: track.url)
+                }
                 await MainActor.run {
                     self.outputURL = video
                     self.status = "영상 제작 완료: \(video.path)"
