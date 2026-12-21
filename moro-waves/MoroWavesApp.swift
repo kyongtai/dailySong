@@ -18,11 +18,72 @@ final class Studio: ObservableObject {
     @Published var sourceFolder: URL = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("dailySong/songs")
     @Published var projectFolder: URL = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("dailySong/MoroWaves")
     @Published var ffmpegPath: String = ""
-    @Published var projectName = "MORO WAVES Playlist"\n    @Published var apiKey = GeminiKeychain.load() ?? ""\n    @Published var keySaved = GeminiKeychain.load() != nil\n    @Published var metadataJSON = ""\n    @Published var hookTitle = ""\n    @Published var isAnalyzing = false\n    @Published var isGeneratingImage = false
+    @Published var projectName = "MORO WAVES Playlist"
+    @Published var apiKey = GeminiKeychain.load() ?? ""
+    @Published var keySaved = GeminiKeychain.load() != nil
+    @Published var metadataJSON = ""
+    @Published var hookTitle = ""
+    @Published var isAnalyzing = false
+    @Published var isGeneratingImage = false
 
     init() { locateFFmpeg() }
 
-    func saveGeminiKey() {\n        do { try GeminiKeychain.save(apiKey.trimmingCharacters(in: .whitespacesAndNewlines)); keySaved = true; status = "Gemini API 키를 macOS 키체인에 저장했습니다." }\n        catch { status = "키 저장 실패: \\(error.localizedDescription)" }\n    }\n\n    func analyzeTracksAndCreatePlaylist() {\n        guard !isAnalyzing else { return }\n        let key = apiKey.trimmingCharacters(in: .whitespacesAndNewlines)\n        guard !key.isEmpty else { status = "Gemini API 키를 입력하고 저장하세요."; return }\n        guard !tracks.isEmpty else { status = "먼저 음원을 선택하세요."; return }\n        isAnalyzing = true\n        status = "Gemini가 트랙을 분석하고 있습니다..."\n        Task {\n            do {\n                var results: [String] = []\n                for index in tracks.indices {\n                    status = "트랙 분석 중 \\(index + 1)/\\(tracks.count): \\(tracks[index].url.lastPathComponent)"\n                    let result = try await GeminiService.analyzeAudio(url: tracks[index].url, key: key)\n                    tracks[index].analysis = result\n                    results.append(result)\n                }\n                status = "전체 플레이리스트 제목과 설명을 생성하고 있습니다..."\n                let metadata = try await GeminiService.createPlaylistMetadata(analyses: results, key: key)\n                metadataJSON = metadata\n                if let data = metadata.data(using: .utf8), let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any] {\n                    projectName = object["playlist_title"] as? String ?? projectName\n                    hookTitle = object["hook_title"] as? String ?? projectName\n                }\n                status = "음원 분석 및 유튜브 정보 생성 완료. 이제 AI 배경 이미지를 생성하세요."\n            } catch { status = "Gemini 분석 실패: \\(error.localizedDescription)" }\n            isAnalyzing = false\n        }\n    }\n\n    func generateAIBackground() {\n        guard !isGeneratingImage else { return }\n        let key = apiKey.trimmingCharacters(in: .whitespacesAndNewlines)\n        guard !key.isEmpty else { status = "Gemini API 키를 입력하고 저장하세요."; return }\n        guard !metadataJSON.isEmpty else { status = "먼저 음원 분석을 완료하세요."; return }\n        guard let data = metadataJSON.data(using: .utf8), let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any], let prompt = object["visual_prompt"] as? String else { status = "이미지 프롬프트를 찾을 수 없습니다."; return }\n        isGeneratingImage = true\n        status = "Gemini가 플레이리스트 배경 이미지를 생성하고 있습니다..."\n        Task {\n            do {\n                let folder = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("dailySong/MoroWaves/Imports/Background")\n                try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)\n                let destination = folder.appendingPathComponent("MORO-WAVES-\\(Int(Date().timeIntervalSince1970)).png")\n                try await GeminiService.generateImage(prompt: prompt, key: key, destination: destination)\n                background = destination\n                status = "AI 배경 이미지 생성 완료. 영상 제작을 시작할 수 있습니다."\n            } catch { status = "이미지 생성 실패: \\(error.localizedDescription)" }\n            isGeneratingImage = false\n        }\n    }\n\n    func locateFFmpeg() {
+    func saveGeminiKey() {
+        do { try GeminiKeychain.save(apiKey.trimmingCharacters(in: .whitespacesAndNewlines)); keySaved = true; status = "Gemini API 키를 macOS 키체인에 저장했습니다." }
+        catch { status = "키 저장 실패: \\(error.localizedDescription)" }
+    }
+
+    func analyzeTracksAndCreatePlaylist() {
+        guard !isAnalyzing else { return }
+        let key = apiKey.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !key.isEmpty else { status = "Gemini API 키를 입력하고 저장하세요."; return }
+        guard !tracks.isEmpty else { status = "먼저 음원을 선택하세요."; return }
+        isAnalyzing = true
+        status = "Gemini가 트랙을 분석하고 있습니다..."
+        Task {
+            do {
+                var results: [String] = []
+                for index in tracks.indices {
+                    status = "트랙 분석 중 \\(index + 1)/\\(tracks.count): \\(tracks[index].url.lastPathComponent)"
+                    let result = try await GeminiService.analyzeAudio(url: tracks[index].url, key: key)
+                    tracks[index].analysis = result
+                    results.append(result)
+                }
+                status = "전체 플레이리스트 제목과 설명을 생성하고 있습니다..."
+                let metadata = try await GeminiService.createPlaylistMetadata(analyses: results, key: key)
+                metadataJSON = metadata
+                if let data = metadata.data(using: .utf8), let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any] {
+                    projectName = object["playlist_title"] as? String ?? projectName
+                    hookTitle = object["hook_title"] as? String ?? projectName
+                }
+                status = "음원 분석 및 유튜브 정보 생성 완료. 이제 AI 배경 이미지를 생성하세요."
+            } catch { status = "Gemini 분석 실패: \\(error.localizedDescription)" }
+            isAnalyzing = false
+        }
+    }
+
+    func generateAIBackground() {
+        guard !isGeneratingImage else { return }
+        let key = apiKey.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !key.isEmpty else { status = "Gemini API 키를 입력하고 저장하세요."; return }
+        guard !metadataJSON.isEmpty else { status = "먼저 음원 분석을 완료하세요."; return }
+        guard let data = metadataJSON.data(using: .utf8), let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any], let prompt = object["visual_prompt"] as? String else { status = "이미지 프롬프트를 찾을 수 없습니다."; return }
+        isGeneratingImage = true
+        status = "Gemini가 플레이리스트 배경 이미지를 생성하고 있습니다..."
+        Task {
+            do {
+                let folder = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("dailySong/MoroWaves/Imports/Background")
+                try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+                let destination = folder.appendingPathComponent("MORO-WAVES-\\(Int(Date().timeIntervalSince1970)).png")
+                try await GeminiService.generateImage(prompt: prompt, key: key, destination: destination)
+                background = destination
+                status = "AI 배경 이미지 생성 완료. 영상 제작을 시작할 수 있습니다."
+            } catch { status = "이미지 생성 실패: \\(error.localizedDescription)" }
+            isGeneratingImage = false
+        }
+    }
+
+    func locateFFmpeg() {
         let candidates = ["/opt/homebrew/bin/ffmpeg", "/usr/local/bin/ffmpeg", "/usr/bin/ffmpeg"]
         ffmpegPath = candidates.first { FileManager.default.isExecutableFile(atPath: $0) } ?? ""
         status = ffmpegPath.isEmpty ? "FFmpeg가 필요합니다. 터미널에서 brew install ffmpeg 실행 후 앱을 다시 여세요." : "준비 완료 · \(tracks.count)곡 선택됨"
@@ -195,10 +256,39 @@ struct ContentView: View {
                             }
                         }.onMove { studio.tracks.move(fromOffsets:$0, toOffset:$1) }
                     }.frame(minHeight:150)
-                    Text("목록 순서대로 이어 붙입니다. 원본 파일은 변경하지 않습니다.").font(.caption).foregroundStyle(.secondary)\n                    ForEach(Array(studio.tracks.enumerated()), id: \\.element.id) { i, track in\n                        if let analysis = track.analysis {\n                            VStack(alignment: .leading, spacing: 3) {\n                                Text("TRACK \\(i + 1) 분석").font(.caption.bold())\n                                Text(analysis).font(.system(.caption2, design: .monospaced)).foregroundStyle(.secondary).lineLimit(4)\n                            }.padding(.vertical, 3)\n                        }\n                    }
+                    Text("목록 순서대로 이어 붙입니다. 원본 파일은 변경하지 않습니다.").font(.caption).foregroundStyle(.secondary)
+                    ForEach(Array(studio.tracks.enumerated()), id: \\.element.id) { i, track in
+                        if let analysis = track.analysis {
+                            VStack(alignment: .leading, spacing: 3) {
+                                Text("TRACK \\(i + 1) 분석").font(.caption.bold())
+                                Text(analysis).font(.system(.caption2, design: .monospaced)).foregroundStyle(.secondary).lineLimit(4)
+                            }.padding(.vertical, 3)
+                        }
+                    }
                 }.padding(4)
             }
-            GroupBox("02 · Gemini AI") {\n                VStack(alignment: .leading, spacing: 8) {\n                    HStack {\n                        SecureField("Daily Song에서 사용하는 Gemini API 키", text: $studio.apiKey)\n                        Button("키 저장") { studio.saveGeminiKey() }\n                    }\n                    Text(studio.keySaved ? "API 키가 macOS 키체인에 저장되어 있습니다." : "키는 이 Mac의 키체인에 저장되며 프로젝트 파일에는 기록하지 않습니다.")\n                        .font(.caption).foregroundStyle(.secondary)\n                    HStack {\n                        Button { studio.analyzeTracksAndCreatePlaylist() } label: {\n                            if studio.isAnalyzing { ProgressView().controlSize(.small); Text("음원 분석 중...") } else { Label("음원 분석 및 유튜브 정보 생성", systemImage: "waveform") }\n                        }.disabled(studio.tracks.isEmpty || studio.isAnalyzing || studio.apiKey.isEmpty)\n                        Button { studio.generateAIBackground() } label: {\n                            if studio.isGeneratingImage { ProgressView().controlSize(.small); Text("이미지 생성 중...") } else { Label("AI 배경 이미지 생성", systemImage: "sparkles") }\n                        }.disabled(studio.metadataJSON.isEmpty || studio.isGeneratingImage || studio.apiKey.isEmpty)\n                    }\n                    if !studio.metadataJSON.isEmpty {\n                        Text(studio.metadataJSON).font(.system(.caption, design: .monospaced)).textSelection(.enabled).lineLimit(8)\n                    }\n                }.padding(4)\n            }\n            GroupBox("03 · 영상 배경") {
+            GroupBox("02 · Gemini AI") {
+                VStack(alignment: .leading, spacing: 8) {
+                    HStack {
+                        SecureField("Daily Song에서 사용하는 Gemini API 키", text: $studio.apiKey)
+                        Button("키 저장") { studio.saveGeminiKey() }
+                    }
+                    Text(studio.keySaved ? "API 키가 macOS 키체인에 저장되어 있습니다." : "키는 이 Mac의 키체인에 저장되며 프로젝트 파일에는 기록하지 않습니다.")
+                        .font(.caption).foregroundStyle(.secondary)
+                    HStack {
+                        Button { studio.analyzeTracksAndCreatePlaylist() } label: {
+                            if studio.isAnalyzing { ProgressView().controlSize(.small); Text("음원 분석 중...") } else { Label("음원 분석 및 유튜브 정보 생성", systemImage: "waveform") }
+                        }.disabled(studio.tracks.isEmpty || studio.isAnalyzing || studio.apiKey.isEmpty)
+                        Button { studio.generateAIBackground() } label: {
+                            if studio.isGeneratingImage { ProgressView().controlSize(.small); Text("이미지 생성 중...") } else { Label("AI 배경 이미지 생성", systemImage: "sparkles") }
+                        }.disabled(studio.metadataJSON.isEmpty || studio.isGeneratingImage || studio.apiKey.isEmpty)
+                    }
+                    if !studio.metadataJSON.isEmpty {
+                        Text(studio.metadataJSON).font(.system(.caption, design: .monospaced)).textSelection(.enabled).lineLimit(8)
+                    }
+                }.padding(4)
+            }
+            GroupBox("03 · 영상 배경") {
                 HStack {
                     if let bg = studio.background {
                         Image(nsImage:NSImage(contentsOf:bg) ?? NSImage()).resizable().scaledToFill().frame(width:100,height:56).clipped().cornerRadius(6)
