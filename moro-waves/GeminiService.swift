@@ -1,0 +1,143 @@
+import Foundation
+import Security
+
+enum GeminiKeychain {
+    private static let service = "com.morowaves.playliststudio"
+    private static let account = "GEMINI_API_KEY"
+
+    static func save(_ key: String) throws {
+        let data = Data(key.utf8)
+        let query: [String: Any] = [
+            kSecClass as String: kSecClassGenericPassword,
+            kSecAttrService as String: service,
+            kSecAttrAccount as String: account
+        ]
+        SecItemDelete(query as CFDictionary)
+        var item = query
+        item[kSecValueData as String] = data
+        item[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlock
+        let status = SecItemAdd(item as CFDictionary, nil)
+        guard status == errSecSuccess else {
+            throw NSError(domain: "GeminiKeychain", code: Int(status), userInfo: [NSLocalizedDescriptionKey: "키체인 저장 실패 (\(status))"])
+        }
+    }
+
+    static func load() -> String? {
+        let query: [String: Any] = [
+            kSecClass as String: kSecClassGenericPassword,
+            kSecAttrService as String: service,
+            kSecAttrAccount as String: account,
+            kSecReturnData as String: true,
+            kSecMatchLimit as String: kSecMatchLimitOne
+        ]
+        var result: CFTypeRef?
+        guard SecItemCopyMatching(query as CFDictionary, &result) == errSecSuccess,
+              let data = result as? Data else { return nil }
+        return String(data: data, encoding: .utf8)
+    }
+}
+
+enum GeminiService {
+    static let analysisModel = "gemini-3.5-flash-lite"
+    static let imageModel = "gemini-3.1-flash-image"
+    private static let base = "https://generativelanguage.googleapis.com/v1beta/models"
+
+    private static func call(model: String, key: String, payload: [String: Any]) async throws -> [String: Any] {
+        let url = URL(string: "\(base)/\(model):generateContent")!
+        var request = URLRequest(url: url)
+        request.httpMethod = "POST"
+        request.timeoutInterval = 240
+        request.setValue(key, forHTTPHeaderField: "x-goog-api-key")
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.httpBody = try JSONSerialization.data(withJSONObject: payload)
+        let (data, response) = try await URLSession.shared.data(for: request)
+        let status = (response as? HTTPURLResponse)?.statusCode ?? -1
+        guard (200...299).contains(status) else {
+            let detail = String(data: data, encoding: .utf8) ?? "응답을 읽을 수 없습니다."
+            throw NSError(domain: "GeminiAPI", code: status, userInfo: [NSLocalizedDescriptionKey: "Gemini API 오류 (HTTP \(status)): \(String(detail.prefix(1200)))"])
+        }
+        guard let json = try JSONSerialization.jsonObject(with: data) as? [String: Any] else {
+            throw NSError(domain: "GeminiAPI", code: -1, userInfo: [NSLocalizedDescriptionKey: "Gemini 응답 형식이 올바르지 않습니다."])
+        }
+        return json
+    }
+
+    private static func responseParts(_ json: [String: Any]) -> [[String: Any]] {
+        let candidates = json["candidates"] as? [[String: Any]] ?? []
+        let content = candidates.first?["content"] as? [String: Any] ?? [:]
+        return content["parts"] as? [[String: Any]] ?? []
+    }
+
+    static func analyzeAudio(url: URL, key: String) async throws -> String {
+        let data = try Data(contentsOf: url)
+        guard data.count <= 18 * 1024 * 1024 else {
+            throw NSError(domain: "GeminiAPI", code: 413, userInfo: [NSLocalizedDescriptionKey: "\(url.lastPathComponent): 파일이 18MB를 초과합니다. MP3 비트레이트를 낮추거나 파일을 줄여주세요."])
+        }
+        let ext = url.pathExtension.lowercased()
+        let mime = ["mp3": "audio/mpeg", "m4a": "audio/mp4", "wav": "audio/wav", "aac": "audio/aac", "flac": "audio/flac"].first { $0.key == ext }?.value ?? "audio/mpeg"
+        let prompt = """
+        You are a professional music supervisor analyzing a track for a MORO WAVES YouTube playlist.
+        Listen to the supplied audio and return concise, evidence-based analysis as JSON only.
+        Keys: track_name (infer only if audible/metadata unavailable; otherwise use filename), genre, mood, energy, estimated_bpm, instruments, vocal (instrumental/male/female/group/unclear), vocal_style, rap (yes/no/possible), language, production_texture, playlist_fit, standout_detail.
+        Do not invent lyrics, artists, or exact BPM if uncertain. Use Korean for descriptions, keep genre names bilingual where useful.
+        """
+        let payload: [String: Any] = [
+            "contents": [[
+                "role": "user",
+                "parts": [
+                    ["text": "\(prompt)\nFilename: \(url.deletingPathExtension().lastPathComponent)"],
+                    ["inline_data": ["mime_type": mime, "data": data.base64EncodedString()]]
+                ]
+            ]],
+            "generationConfig": ["temperature": 0.25, "responseMimeType": "application/json"]
+        ]
+        let result = try await call(model: analysisModel, key: key, payload: payload)
+        let text = responseParts(result).compactMap { $0["text"] as? String }.joined(separator: "\n")
+        guard !text.isEmpty else { throw NSError(domain: "GeminiAPI", code: -2, userInfo: [NSLocalizedDescriptionKey: "음원 분석 결과가 비어 있습니다."]) }
+        return text
+    }
+
+    static func createPlaylistMetadata(analyses: [String], key: String) async throws -> String {
+        let prompt = """
+        아래는 MORO WAVES 플레이리스트에 포함할 각 트랙의 실제 오디오 분석이다.
+        공통 분위기와 곡별 차이를 종합해 서로 잘 어울리는 유튜브 플레이리스트를 기획해라.
+        제목은 검색 키워드와 클릭 후킹을 함께 고려하되 과장하지 말고, 설명은 트랙의 실제 특징에 근거한다.
+        이전 곡에서 흔히 쓰는 뻔한 표현을 피하고, 결과는 JSON만 반환한다.
+        keys: playlist_title, hook_title (이미지에 넣을 짧은 문구, 영어 2~6단어 권장), description, hashtags (문자열 배열), visual_prompt (16:9 유튜브 배경 이미지용, 글자/로고/워터마크 없이), overall_mood, tracklist_summary.
+        Track analyses:
+        \(analyses.enumerated().map { "Track \($0.offset + 1):\n\($0.element)" }.joined(separator: "\n\n"))
+        """
+        let payload: [String: Any] = [
+            "contents": [["role": "user", "parts": [["text": prompt]]]],
+            "generationConfig": ["temperature": 0.7, "responseMimeType": "application/json"]
+        ]
+        let result = try await call(model: analysisModel, key: key, payload: payload)
+        let text = responseParts(result).compactMap { $0["text"] as? String }.joined(separator: "\n")
+        guard !text.isEmpty else { throw NSError(domain: "GeminiAPI", code: -3, userInfo: [NSLocalizedDescriptionKey: "플레이리스트 정보 생성 결과가 비어 있습니다."]) }
+        return text
+    }
+
+    static func generateImage(prompt: String, key: String, destination: URL) async throws {
+        let fullPrompt = """
+        Create a premium cinematic 16:9 landscape background image for a MORO WAVES Soul, Jazz, Lo-fi Hop and Groove Pop YouTube playlist.
+        Visual direction: \(prompt)
+        Composition: wide 16:9 frame, sophisticated editorial art direction, visually rich but uncluttered, strong focal point, balanced negative space for a title overlay, high quality lighting and texture.
+        Do not render any text, letters, typography, logo, signature, or watermark. Return an image.
+        """
+        let payload: [String: Any] = [
+            "contents": [["role": "user", "parts": [["text": fullPrompt]]]],
+            "generationConfig": ["responseModalities": ["TEXT", "IMAGE"], "imageConfig": ["aspectRatio": "16:9", "imageSize": "1K"]]
+        ]
+        let result = try await call(model: imageModel, key: key, payload: payload)
+        for part in responseParts(result) {
+            if let inline = part["inlineData"] as? [String: Any],
+               let encoded = inline["data"] as? String,
+               let imageData = Data(base64Encoded: encoded) {
+                try imageData.write(to: destination, options: .atomic)
+                return
+            }
+        }
+        let message = responseParts(result).compactMap { $0["text"] as? String }.joined(separator: "\n")
+        throw NSError(domain: "GeminiAPI", code: -4, userInfo: [NSLocalizedDescriptionKey: "Gemini가 이미지를 반환하지 않았습니다. \(message)"])
+    }
+}
