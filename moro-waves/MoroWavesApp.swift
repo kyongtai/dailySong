@@ -211,6 +211,11 @@ final class Studio: ObservableObject {
                 if !savedMetadata.isEmpty {
                     try savedMetadata.write(to: project.appendingPathComponent("playlist-metadata.json"), atomically: true, encoding: .utf8)
                 }
+                let trackReports = selected.enumerated().map { index, track in
+                    ["track_number": index + 1, "filename": track.url.lastPathComponent, "analysis": track.analysis ?? "미분석"] as [String: Any]
+                }
+                let reportData = try JSONSerialization.data(withJSONObject: trackReports, options: [.prettyPrinted, .sortedKeys])
+                try reportData.write(to: project.appendingPathComponent("track-analyses.json"), options: .atomic)
                 let list = project.appendingPathComponent("audio-list.txt")
                 let lines = copied.map { "file '\($0.path.replacingOccurrences(of: "'", with: "'\\''"))'" }
                 try lines.joined(separator: "\n").write(to: list, atomically: true, encoding: .utf8)
