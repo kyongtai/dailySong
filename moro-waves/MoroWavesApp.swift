@@ -474,6 +474,7 @@ struct ContentView: View {
                             Image(nsImage: NSImage(contentsOf: bg) ?? NSImage())
                                 .resizable().scaledToFill().frame(width: 120, height: 68).clipped().cornerRadius(6)
                             Text(bg.lastPathComponent).lineLimit(1)
+                            Button("미리보기") { NSWorkspace.shared.open(bg) }
                         } else {
                             Text(studio.isGeneratingImage ? "AI 배경 이미지 생성 중..." : "음원 분석 후 배경 이미지가 자동 생성됩니다.")
                                 .foregroundStyle(.secondary)
