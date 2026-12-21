@@ -24,6 +24,9 @@ final class Studio: ObservableObject {
     @Published var keySaved = GeminiKeychain.load() != nil
     @Published var metadataJSON = ""
     @Published var hookTitle = ""
+    @Published var playlistDescription = ""
+    @Published var hashtagsText = ""
+    @Published var tracklistSummary = ""
     @Published var isAnalyzing = false
     @Published var isGeneratingImage = false
 
@@ -56,6 +59,9 @@ final class Studio: ObservableObject {
                 if let data = metadata.data(using: .utf8), let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any] {
                     projectName = object["playlist_title"] as? String ?? projectName
                     hookTitle = object["hook_title"] as? String ?? projectName
+                    playlistDescription = object["description"] as? String ?? ""
+                    hashtagsText = (object["hashtags"] as? [String] ?? []).joined(separator: " ")
+                    tracklistSummary = object["tracklist_summary"] as? String ?? ""
                 }
                 status = "음원 분석 및 유튜브 정보 생성 완료. 이제 AI 배경 이미지를 생성하세요."
             } catch { status = "Gemini 분석 실패: \(error.localizedDescription)" }
@@ -331,8 +337,16 @@ struct ContentView: View {
                         }.disabled(studio.metadataJSON.isEmpty || studio.isGeneratingImage || studio.apiKey.isEmpty)
                     }
                     if !studio.metadataJSON.isEmpty {
+                        TextField("유튜브 제목", text: $studio.projectName)
                         TextField("이미지 후킹 타이틀", text: $studio.hookTitle)
-                        Text(studio.metadataJSON).font(.system(.caption, design: .monospaced)).textSelection(.enabled).lineLimit(8)
+                        Text("설명").font(.caption.bold())
+                        Text(studio.playlistDescription).font(.caption).textSelection(.enabled).lineLimit(5)
+                        Text("해시태그").font(.caption.bold())
+                        Text(studio.hashtagsText).font(.caption).textSelection(.enabled)
+                        if !studio.tracklistSummary.isEmpty {
+                            Text("트랙 특징").font(.caption.bold())
+                            Text(studio.tracklistSummary).font(.caption).foregroundStyle(.secondary).lineLimit(3)
+                        }
                     }
                 }.padding(4)
             }
