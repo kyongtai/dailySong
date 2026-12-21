@@ -77,11 +77,53 @@ final class Studio: ObservableObject {
                 try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
                 let destination = folder.appendingPathComponent("MORO-WAVES-\(Int(Date().timeIntervalSince1970)).png")
                 try await GeminiService.generateImage(prompt: prompt, key: key, destination: destination)
-                background = destination
-                status = "AI 배경 이미지 생성 완료. 영상 제작을 시작할 수 있습니다."
+                let titled = folder.appendingPathComponent("MORO-WAVES-TITLE-\(Int(Date().timeIntervalSince1970)).png")
+                let title = hookTitle.trimmingCharacters(in: .whitespacesAndNewlines)
+                if !title.isEmpty {
+                    try makeHookImage(source: destination, title: title, destination: titled)
+                    background = titled
+                } else {
+                    background = destination
+                }
+                status = "AI 배경 이미지와 후킹 타이틀 생성 완료. 영상 제작을 시작할 수 있습니다."
             } catch { status = "이미지 생성 실패: \(error.localizedDescription)" }
             isGeneratingImage = false
         }
+    }
+
+
+    func makeHookImage(source: URL, title: String, destination: URL) throws {
+        guard let original = NSImage(contentsOf: source) else {
+            throw NSError(domain: "MOROWAVES", code: -20, userInfo: [NSLocalizedDescriptionKey: "생성된 배경 이미지를 열 수 없습니다."])
+        }
+        let size = NSSize(width: 1920, height: 1080)
+        let canvas = NSImage(size: size)
+        canvas.lockFocus()
+        original.draw(in: NSRect(origin: .zero, size: size), from: .zero, operation: .sourceOver, fraction: 1)
+        let shade = NSGradient(colors: [NSColor.clear, NSColor.black.withAlphaComponent(0.68)])!
+        shade.draw(in: NSRect(x: 0, y: 0, width: 1920, height: 430), angle: 90)
+        let shadow = NSShadow()
+        shadow.shadowColor = NSColor.black.withAlphaComponent(0.7)
+        shadow.shadowBlurRadius = 12
+        shadow.shadowOffset = NSSize(width: 0, height: -3)
+        let paragraph = NSMutableParagraphStyle()
+        paragraph.alignment = .center
+        paragraph.lineBreakMode = .byWordWrapping
+        let attributes: [NSAttributedString.Key: Any] = [
+            .font: NSFont.systemFont(ofSize: 76, weight: .bold),
+            .foregroundColor: NSColor.white,
+            .paragraphStyle: paragraph,
+            .shadow: shadow,
+            .kern: 2.0
+        ]
+        NSAttributedString(string: title, attributes: attributes).draw(in: NSRect(x: 120, y: 105, width: 1680, height: 220))
+        canvas.unlockFocus()
+        guard let tiff = canvas.tiffRepresentation,
+              let bitmap = NSBitmapImageRep(data: tiff),
+              let png = bitmap.representation(using: .png, properties: [:]) else {
+            throw NSError(domain: "MOROWAVES", code: -21, userInfo: [NSLocalizedDescriptionKey: "후킹 타이틀 이미지 저장에 실패했습니다."])
+        }
+        try png.write(to: destination, options: .atomic)
     }
 
     func locateFFmpeg() {
@@ -151,6 +193,9 @@ final class Studio: ObservableObject {
                 }
                 let bgCopy = project.appendingPathComponent("background.\(bg.pathExtension.isEmpty ? "jpg" : bg.pathExtension)")
                 try fm.copyItem(at: bg, to: bgCopy)
+                if !savedMetadata.isEmpty {
+                    try savedMetadata.write(to: project.appendingPathComponent("playlist-metadata.json"), atomically: true, encoding: .utf8)
+                }
                 let list = project.appendingPathComponent("audio-list.txt")
                 let lines = copied.map { "file '\($0.path.replacingOccurrences(of: "'", with: "'\\''"))'" }
                 try lines.joined(separator: "\n").write(to: list, atomically: true, encoding: .utf8)
@@ -286,6 +331,7 @@ struct ContentView: View {
                         }.disabled(studio.metadataJSON.isEmpty || studio.isGeneratingImage || studio.apiKey.isEmpty)
                     }
                     if !studio.metadataJSON.isEmpty {
+                        TextField("이미지 후킹 타이틀", text: $studio.hookTitle)
                         Text(studio.metadataJSON).font(.system(.caption, design: .monospaced)).textSelection(.enabled).lineLimit(8)
                     }
                 }.padding(4)
