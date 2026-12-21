@@ -34,6 +34,12 @@ final class Studio: ObservableObject {
     @Published var playlistDescription = ""
     @Published var hashtagsText = ""
     @Published var tracklistSummary = ""
+    @Published var koreanTitle = ""
+    @Published var koreanHookTitle = ""
+    @Published var koreanDescription = ""
+    @Published var koreanHashtagsText = ""
+    @Published var koreanTracklistSummary = ""
+    @Published var metadataLanguage = "English"
     @Published var isAnalyzing = false
     @Published var isGeneratingImage = false
 
@@ -103,6 +109,24 @@ final class Studio: ObservableObject {
                     playlistDescription = generatedDescription + (timestampList.isEmpty ? "" : "\n\nTracklist\n" + timestampList)
                     hashtagsText = (object["hashtags"] as? [String] ?? []).joined(separator: " ")
                     tracklistSummary = object["tracklist_summary"] as? String ?? ""
+                }
+                do {
+                    let koreanJSON = try await GeminiService.translatePlaylistMetadataToKorean(englishJSON: metadata, key: key)
+                    if let data = koreanJSON.data(using: .utf8),
+                       let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any] {
+                        koreanTitle = object["playlist_title"] as? String ?? ""
+                        koreanHookTitle = object["hook_title"] as? String ?? ""
+                        let translatedDescription = object["description"] as? String ?? ""
+                        let timestampList = formattedTracklist()
+                        koreanDescription = translatedDescription + (timestampList.isEmpty ? "" : "\n\n트랙 목록\n" + timestampList)
+                        koreanHashtagsText = (object["hashtags"] as? [String] ?? []).joined(separator: " ")
+                        koreanTracklistSummary = object["tracklist_summary"] as? String ?? ""
+                    }
+                } catch {
+                    koreanTitle = "번역 실패"
+                    koreanDescription = error.localizedDescription
+                    koreanHashtagsText = ""
+                    koreanTracklistSummary = ""
                 }
                 if generateImageAfter {
                     status = "유튜브 정보 생성 완료. AI 배경 이미지를 생성합니다..."
@@ -507,20 +531,45 @@ struct ContentView: View {
                     }
 
                     if !studio.metadataJSON.isEmpty {
+                        Picker("언어", selection: $studio.metadataLanguage) {
+                            Text("English · Upload").tag("English")
+                            Text("한국어 · 번역 확인").tag("Korean")
+                        }
+                        .pickerStyle(.segmented)
                         ScrollView {
                             VStack(alignment: .leading, spacing: 8) {
-                                TextField("유튜브 제목", text: $studio.projectName)
-                                TextField("이미지 후킹 타이틀", text: $studio.hookTitle)
-                                Text("설명").font(.caption.bold())
-                                Text(studio.playlistDescription).font(.caption).textSelection(.enabled)
-                                    .frame(maxWidth: .infinity, alignment: .leading)
-                                Text("해시태그").font(.caption.bold())
-                                Text(studio.hashtagsText).font(.caption).textSelection(.enabled)
-                                    .frame(maxWidth: .infinity, alignment: .leading)
-                                if !studio.tracklistSummary.isEmpty {
-                                    Text("트랙 특징").font(.caption.bold())
-                                    Text(studio.tracklistSummary).font(.caption).foregroundStyle(.secondary)
+                                if studio.metadataLanguage == "English" {
+                                    TextField("YouTube Title", text: $studio.projectName)
+                                    TextField("Thumbnail Hook", text: $studio.hookTitle)
+                                    Text("Description").font(.caption.bold())
+                                    Text(studio.playlistDescription).font(.caption).textSelection(.enabled)
                                         .frame(maxWidth: .infinity, alignment: .leading)
+                                    Text("Hashtags").font(.caption.bold())
+                                    Text(studio.hashtagsText).font(.caption).textSelection(.enabled)
+                                        .frame(maxWidth: .infinity, alignment: .leading)
+                                    if !studio.tracklistSummary.isEmpty {
+                                        Text("Track Summary").font(.caption.bold())
+                                        Text(studio.tracklistSummary).font(.caption).foregroundStyle(.secondary)
+                                            .frame(maxWidth: .infinity, alignment: .leading)
+                                    }
+                                } else {
+                                    Text("한글 번역 미리보기 · 업로드용은 영어 탭을 사용하세요.")
+                                        .font(.caption).foregroundStyle(.secondary)
+                                    Text("제목").font(.caption.bold())
+                                    Text(studio.koreanTitle).font(.caption).textSelection(.enabled)
+                                    Text("이미지 후킹 문구").font(.caption.bold())
+                                    Text(studio.koreanHookTitle).font(.caption).textSelection(.enabled)
+                                    Text("설명").font(.caption.bold())
+                                    Text(studio.koreanDescription).font(.caption).textSelection(.enabled)
+                                        .frame(maxWidth: .infinity, alignment: .leading)
+                                    Text("해시태그").font(.caption.bold())
+                                    Text(studio.koreanHashtagsText).font(.caption).textSelection(.enabled)
+                                        .frame(maxWidth: .infinity, alignment: .leading)
+                                    if !studio.koreanTracklistSummary.isEmpty {
+                                        Text("트랙 특징").font(.caption.bold())
+                                        Text(studio.koreanTracklistSummary).font(.caption).foregroundStyle(.secondary)
+                                            .frame(maxWidth: .infinity, alignment: .leading)
+                                    }
                                 }
                             }.padding(.trailing, 4)
                         }
