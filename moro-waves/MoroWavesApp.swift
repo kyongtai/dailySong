@@ -63,7 +63,8 @@ final class Studio: ObservableObject {
                     hashtagsText = (object["hashtags"] as? [String] ?? []).joined(separator: " ")
                     tracklistSummary = object["tracklist_summary"] as? String ?? ""
                 }
-                status = "음원 분석 및 유튜브 정보 생성 완료. 이제 AI 배경 이미지를 생성하세요."
+                status = "유튜브 정보 생성 완료. AI 배경 이미지를 생성합니다..."
+                generateAIBackground()
             } catch { status = "Gemini 분석 실패: \(error.localizedDescription)" }
             isAnalyzing = false
         }
@@ -157,7 +158,8 @@ final class Studio: ObservableObject {
                 tracks.append(Track(url: copy))
             } catch { status = "음원 복사 실패: \(error.localizedDescription)" }
         }
-        status = "\(tracks.count)곡 선택됨"
+        status = "\(tracks.count)곡 추가됨. 음원 분석을 시작합니다..."
+        if !tracks.isEmpty { analyzeTracksAndCreatePlaylist() }
     }
 
     func chooseBackground(_ url: URL) {
@@ -334,21 +336,19 @@ struct ContentView: View {
                     }
                 }.padding(4)
             }
-            GroupBox("02 · Gemini AI") {
+            GroupBox("02 · 유튜브 정보 및 배경 이미지") {
                 VStack(alignment: .leading, spacing: 8) {
                     HStack {
-                        SecureField("Daily Song에서 사용하는 Gemini API 키", text: $studio.apiKey)
-                        Button("키 저장") { studio.saveGeminiKey() }
-                    }
-                    Text(studio.keySaved ? "기존 Gemini 키가 macOS 키체인에 저장되어 있습니다." : (studio.apiKey.isEmpty ? "Daily Song에서 사용 중인 GEMINI_API_KEY를 자동으로 찾지 못하면 기존 키를 입력하세요." : "기존 실행 환경에서 Gemini 키를 찾았습니다. 키 저장을 누르면 키체인에 보관됩니다."))
-                        .font(.caption).foregroundStyle(.secondary)
-                    HStack {
-                        Button { studio.analyzeTracksAndCreatePlaylist() } label: {
-                            if studio.isAnalyzing { ProgressView().controlSize(.small); Text("음원 분석 중...") } else { Label("음원 분석 및 유튜브 정보 생성", systemImage: "waveform") }
-                        }.disabled(studio.tracks.isEmpty || studio.isAnalyzing || studio.apiKey.isEmpty)
-                        Button { studio.generateAIBackground() } label: {
-                            if studio.isGeneratingImage { ProgressView().controlSize(.small); Text("이미지 생성 중...") } else { Label("AI 배경 이미지 생성", systemImage: "sparkles") }
-                        }.disabled(studio.metadataJSON.isEmpty || studio.isGeneratingImage || studio.apiKey.isEmpty)
+                        if let bg = studio.background {
+                            Image(nsImage: NSImage(contentsOf: bg) ?? NSImage()).resizable().scaledToFill().frame(width: 120, height: 68).clipped().cornerRadius(6)
+                            Text(bg.lastPathComponent).lineLimit(1)
+                        } else {
+                            Text(studio.isGeneratingImage ? "AI 배경 이미지 생성 중..." : "음원 분석 후 배경 이미지가 자동 생성됩니다.")
+                                .foregroundStyle(.secondary)
+                        }
+                        Spacer()
+                        Button("이미지 다시 생성") { studio.generateAIBackground() }
+                            .disabled(studio.metadataJSON.isEmpty || studio.isAnalyzing || studio.isGeneratingImage || studio.apiKey.isEmpty)
                     }
                     if !studio.metadataJSON.isEmpty {
                         TextField("유튜브 제목", text: $studio.projectName)
@@ -361,29 +361,15 @@ struct ContentView: View {
                             Text("트랙 특징").font(.caption.bold())
                             Text(studio.tracklistSummary).font(.caption).foregroundStyle(.secondary).lineLimit(3)
                         }
+                        Button("유튜브 정보 다시 생성") { studio.analyzeTracksAndCreatePlaylist() }
+                            .disabled(studio.tracks.isEmpty || studio.isAnalyzing || studio.isGeneratingImage || studio.apiKey.isEmpty)
+                    } else {
+                        Text("음원을 추가하면 Gemini가 트랙을 분석하고 유튜브 정보를 만든 뒤 이미지를 자동 생성합니다.")
+                            .font(.caption).foregroundStyle(.secondary)
                     }
                 }.padding(4)
             }
-            GroupBox("03 · 영상 배경") {
-                HStack {
-                    if let bg = studio.background {
-                        Image(nsImage:NSImage(contentsOf:bg) ?? NSImage()).resizable().scaledToFill().frame(width:100,height:56).clipped().cornerRadius(6)
-                        Text(bg.lastPathComponent).lineLimit(1)
-                    } else { Text("배경 이미지가 선택되지 않았습니다.").foregroundStyle(.secondary) }
-                    Spacer()
-                    Button("이미지 선택") {
-                        let panel = NSOpenPanel()
-                        panel.title = "영상 배경 이미지 선택"
-                        panel.allowedContentTypes = [.image]
-                        panel.allowsMultipleSelection = false
-                        panel.canChooseDirectories = false
-                        if panel.runModal() == .OK, let url = panel.url {
-                            studio.chooseBackground(url)
-                        }
-                    }
-                }.padding(4)
-            }
-            GroupBox("04 · 프로젝트") {
+            GroupBox("03 · 프로젝트") {            GroupBox("03 · 프로젝트") {
                 VStack(alignment:.leading,spacing:8) {
                     TextField("영상 제목", text:$studio.projectName)
                     Text("저장 위치: \(studio.projectFolder.path)").font(.caption).foregroundStyle(.secondary).lineLimit(2)
@@ -404,7 +390,7 @@ struct ContentView: View {
             }
             Text(studio.status).font(.caption).foregroundStyle(studio.status.hasPrefix("제작 실패") ? .red : .secondary).textSelection(.enabled).lineLimit(4)
         }
-        .padding(20).frame(minWidth:760,minHeight:820)
+        .padding(20).frame(minWidth:760,minHeight:760)
     }
 }
 
