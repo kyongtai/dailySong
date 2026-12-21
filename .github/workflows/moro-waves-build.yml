@@ -1,21 +1,55 @@
 name: MORO WAVES macOS App
+
 on:
   workflow_dispatch:
   push:
+    branches:
+      - main
     paths:
       - 'moro-waves/**'
       - '.github/workflows/moro-waves-build.yml'
+
+# Do not cancel an in-progress macOS build when another commit is pushed.
+concurrency:
+  group: moro-waves-macos-build
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
 jobs:
   build:
-    runs-on: macos-14
+    name: Compile and package MORO WAVES
+    runs-on: macos-15
+    timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
+      - name: Check out main
+        uses: actions/checkout@v4
+        with:
+          ref: main
+
+      - name: Show build environment
+        run: |
+          sw_vers
+          swift --version
+          xcodebuild -version
+
       - name: Build app
         run: bash moro-waves/build.sh
+
+      - name: Verify app bundle
+        run: |
+          test -d 'moro-waves/build/MORO WAVES Playlist Studio.app'
+          test -x 'moro-waves/build/MORO WAVES Playlist Studio.app/Contents/MacOS/MoroWavesPlaylistStudio'
+          plutil -lint 'moro-waves/build/MORO WAVES Playlist Studio.app/Contents/Info.plist'
+
       - name: Package app
         run: ditto -c -k --sequesterRsrc --keepParent 'moro-waves/build/MORO WAVES Playlist Studio.app' 'MORO-WAVES-macOS.zip'
-      - uses: actions/upload-artifact@v4
+
+      - name: Upload installer artifact
+        uses: actions/upload-artifact@v4
         with:
           name: MORO-WAVES-macOS
           path: MORO-WAVES-macOS.zip
+          if-no-files-found: error
           retention-days: 30
