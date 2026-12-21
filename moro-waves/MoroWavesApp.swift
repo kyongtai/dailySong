@@ -20,7 +20,7 @@ final class Studio: ObservableObject {
     @Published var projectFolder: URL = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("dailySong/MoroWaves")
     @Published var ffmpegPath: String = ""
     @Published var projectName = "MORO WAVES Playlist"
-    @Published var apiKey = GeminiKeychain.load() ?? ""
+    @Published var apiKey = GeminiKeychain.loadExisting() ?? ""
     @Published var keySaved = GeminiKeychain.load() != nil
     @Published var metadataJSON = ""
     @Published var hookTitle = ""
