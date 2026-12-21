@@ -143,12 +143,13 @@ final class Studio: ObservableObject {
                     do {
                         try await GeminiService.generateImageWithCloudflare(prompt: prompt, accountID: credentials.accountID, apiToken: credentials.apiToken, destination: destination)
                         status = "무료 AI(Cloudflare FLUX.1 schnell) 이미지 생성 완료. 후킹 타이틀을 적용합니다..."
-                    } catch {
+                    } catch let cloudflareError {
                         status = "Cloudflare 무료 AI 사용 불가. Gemini 이미지 생성으로 전환합니다..."
                         do {
                             try await GeminiService.generateImage(prompt: prompt, key: key, destination: destination)
-                        } catch {
-                            throw NSError(domain: "MOROWAVES", code: (error as NSError).code, userInfo: [NSLocalizedDescriptionKey: "무료 Cloudflare 이미지 생성에 실패한 뒤 Gemini 대체 생성도 실패했습니다: \\(error.localizedDescription)"])
+                        } catch let geminiError {
+                            let detail = "Cloudflare: \(cloudflareError.localizedDescription)\\nGemini: \(geminiError.localizedDescription)"
+                            throw NSError(domain: "MOROWAVES", code: (geminiError as NSError).code, userInfo: [NSLocalizedDescriptionKey: "무료 AI와 Gemini 이미지 생성이 모두 실패했습니다. \(detail)"])
                         }
                     }
                 } else {
