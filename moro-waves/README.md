@@ -1,12 +1,36 @@
 # MORO WAVES Playlist Studio
 
-Standalone macOS video creator for MORO WAVES. This app is isolated from the Daily Song client and does not modify the existing automation.
+Standalone macOS video creator for MORO WAVES. It is installed and updated separately from the Daily Song client. The existing Daily Song client and automation are not modified.
 
-## Build
+## Install on your Mac
 
-On macOS 13 or later, run `bash moro-waves/build.sh`. The app bundle is created at `moro-waves/build/MORO WAVES Playlist Studio.app`.
+The installer uses the same local-build method as the Daily Song client. No GitHub Actions run or downloaded build artifact is required.
 
-FFmpeg must be installed with `brew install ffmpeg`. The app checks common Homebrew locations and `/usr/local/bin/ffmpeg`.
+From the cloned `dailySong` repository folder, run:
+
+```bash
+bash macos/install_moro_waves_client.sh
+```
+
+The app is installed at:
+
+```
+~/Applications/MORO WAVES Playlist Studio.app
+```
+
+For later updates, run:
+
+```bash
+bash macos/update_moro_waves_client.sh
+```
+
+The updater pulls the latest `main` branch, rebuilds the MORO WAVES app locally, replaces only the MORO WAVES app, and launches it. It does not reinstall or alter the Daily Song client.
+
+## Requirements
+
+- macOS 13 or later
+- Xcode Command Line Tools (for `swiftc`)
+- FFmpeg: `brew install ffmpeg`
 
 ## Defaults
 
@@ -14,11 +38,12 @@ FFmpeg must be installed with `brew install ffmpeg`. The app checks common Homeb
 - Projects/output: `~/Documents/moro-waves/projects/`
 - Video: MP4, 1920x1080, 30 fps, H.264 + AAC
 
-Audio originals are only read. Selected tracks are copied into the project before rendering.
+Audio originals are read only. Selected tracks are copied into each project before rendering. Output and project files are saved under the MORO WAVES projects folder.
 
-## Install
+## Manual build
 
-Download the `MORO-WAVES-macOS` artifact from the GitHub Actions run, unzip it, and move the app to Applications. The unsigned test build may require Control-click > Open on first launch.
+```bash
+bash moro-waves/build.sh
+```
 
-
-Build pipeline: every change under `moro-waves/` produces a downloadable macOS `.app` ZIP artifact on GitHub Actions. This is an unsigned test build; FFmpeg is installed separately with Homebrew.
+The app bundle is created at `moro-waves/build/MORO WAVES Playlist Studio.app`.
