@@ -389,7 +389,7 @@ struct ContentView: View {
         }
         .padding(20)
         }
-        .frame(minWidth:760,minHeight:760,maxWidth:1100,maxHeight:1000)
+        .frame(minWidth:760,maxWidth:1100,minHeight:760,maxHeight:1000)
     }
 }
 
