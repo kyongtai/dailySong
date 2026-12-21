@@ -15,7 +15,7 @@ final class Studio: ObservableObject {
     @Published var isRendering = false
     @Published var outputURL: URL?
     @Published var sourceFolder: URL = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("dailySong/songs")
-    @Published var projectFolder: URL = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Documents/moro-waves/projects")
+    @Published var projectFolder: URL = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("dailySong/MoroWaves")
     @Published var ffmpegPath: String = ""
     @Published var projectName = "MORO WAVES Playlist"
 
@@ -37,7 +37,7 @@ final class Studio: ObservableObject {
     }
 
     func add(_ urls: [URL]) {
-        let staging = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Documents/moro-waves/imports/audio")
+        let staging = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("dailySong/MoroWaves/Imports/Audio")
         for url in urls {
             let access = url.startAccessingSecurityScopedResource()
             defer { if access { url.stopAccessingSecurityScopedResource() } }
@@ -53,7 +53,7 @@ final class Studio: ObservableObject {
         let access = url.startAccessingSecurityScopedResource()
         defer { if access { url.stopAccessingSecurityScopedResource() } }
         do {
-            background = try importCopy(url, folder: FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Documents/moro-waves/imports/background"))
+            background = try importCopy(url, folder: FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("dailySong/MoroWaves/Imports/Background"))
         } catch { status = "배경 이미지 복사 실패: \(error.localizedDescription)" }
     }
 
@@ -123,6 +123,7 @@ final class Studio: ObservableObject {
         let panel = NSOpenPanel()
         panel.title = "플레이리스트에 추가할 음원 선택"
         panel.message = "MP3, M4A, WAV 등 음원 파일을 선택하세요."
+        try? FileManager.default.createDirectory(at: sourceFolder, withIntermediateDirectories: true)
         panel.directoryURL = sourceFolder
         panel.allowedContentTypes = [.audio]
         panel.allowsMultipleSelection = true
@@ -130,15 +131,6 @@ final class Studio: ObservableObject {
         panel.canChooseFiles = true
         guard panel.runModal() == .OK else { return }
         add(panel.urls)
-    }
-
-    func openSourceFolder() {
-        do {
-            try FileManager.default.createDirectory(at: sourceFolder, withIntermediateDirectories: true)
-            NSWorkspace.shared.activateFileViewerSelecting([sourceFolder])
-        } catch {
-            status = "음원 폴더를 열 수 없습니다: \(error.localizedDescription)"
-        }
     }
 
     func updateApp() {
@@ -175,7 +167,7 @@ struct ContentView: View {
                 }
                 Spacer()
                 Button("업데이트") { studio.updateApp() }
-                Text("VIDEO TEST 0.2").font(.caption2).foregroundStyle(.secondary)
+                Text("VIDEO TEST 0.3").font(.caption2).foregroundStyle(.secondary)
             }
             GroupBox("01 · 음원 선택") {
                 VStack(alignment: .leading, spacing: 8) {
@@ -183,7 +175,6 @@ struct ContentView: View {
                         Text(studio.sourceFolder.path).font(.caption).foregroundStyle(.secondary).lineLimit(1)
                         Spacer()
                         Button("음원 추가") { studio.openAudioPicker() }
-                        Button("폴더 열기") { studio.openSourceFolder() }
                     }
                     List {
                         ForEach(Array(studio.tracks.enumerated()), id: \.element.id) { i, track in
