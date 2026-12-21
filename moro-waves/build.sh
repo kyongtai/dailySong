@@ -3,9 +3,19 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "$0")" && pwd)"
 OUT="$ROOT/build"
 APP="$OUT/MORO WAVES Playlist Studio.app"
+EXECUTABLE="MoroWavesPlaylistStudio"
+
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
-/usr/bin/swiftc -O -parse-as-library "$ROOT/MoroWavesApp.swift" -o "$APP/Contents/MacOS/MoroWavesPlaylistStudio" -framework SwiftUI -framework AppKit
+
+/usr/bin/swiftc -O -parse-as-library "$ROOT/MoroWavesApp.swift" -o "$APP/Contents/MacOS/$EXECUTABLE" -framework SwiftUI -framework AppKit
 cp "$ROOT/Info.plist" "$APP/Contents/Info.plist"
+
+PLIST_EXECUTABLE=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$APP/Contents/Info.plist")
+if [[ "$PLIST_EXECUTABLE" != "$EXECUTABLE" || ! -x "$APP/Contents/MacOS/$EXECUTABLE" ]]; then
+  echo "앱 실행 파일 또는 CFBundleExecutable 설정이 올바르지 않습니다." >&2
+  exit 1
+fi
+
 /usr/bin/codesign --force --deep --sign - "$APP" >/dev/null
-printf 'Built: %s\n' "$APP"
+echo "Built and verified: $APP"
