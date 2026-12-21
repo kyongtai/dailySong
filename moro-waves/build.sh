@@ -10,6 +10,8 @@ mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 
 /usr/bin/swiftc -O -parse-as-library "$ROOT/MoroWavesApp.swift" "$ROOT/GeminiService.swift" -o "$APP/Contents/MacOS/$EXECUTABLE" -framework SwiftUI -framework AppKit -framework Security
 cp "$ROOT/Info.plist" "$APP/Contents/Info.plist"
+printf 'APPL????' > "$APP/Contents/PkgInfo"
+chmod 755 "$APP/Contents/MacOS/$EXECUTABLE"
 
 PLIST_EXECUTABLE=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$APP/Contents/Info.plist")
 if [[ "$PLIST_EXECUTABLE" != "$EXECUTABLE" || ! -x "$APP/Contents/MacOS/$EXECUTABLE" ]]; then
@@ -17,5 +19,7 @@ if [[ "$PLIST_EXECUTABLE" != "$EXECUTABLE" || ! -x "$APP/Contents/MacOS/$EXECUTA
   exit 1
 fi
 
-/usr/bin/codesign --force --deep --sign - "$APP" >/dev/null
+/usr/bin/codesign --force --deep --sign - "$APP"
+/usr/bin/codesign --verify --deep --strict --verbose=2 "$APP"
+/usr/bin/plutil -lint "$APP/Contents/Info.plist"
 echo "Built and verified: $APP"
