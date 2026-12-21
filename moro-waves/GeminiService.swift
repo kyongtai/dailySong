@@ -176,6 +176,25 @@ enum GeminiService {
         return text
     }
 
+    static func translatePlaylistMetadataToKorean(englishJSON: String, key: String) async throws -> String {
+        let prompt = """
+        Translate the following MORO WAVES YouTube playlist metadata into natural, polished Korean for review.
+        Return valid JSON only, preserving exactly these keys: playlist_title, hook_title, description, hashtags, overall_mood, tracklist_summary.
+        Translate all descriptive text and hashtags into Korean. Keep proper nouns, music genre names commonly used in English, and original track titles in English where appropriate.
+        Preserve every timestamp exactly as provided. Do not add claims or information. The Korean version is for reference only; do not change the English original.
+        English metadata:
+        \(englishJSON)
+        """
+        let payload: [String: Any] = [
+            "contents": [["role": "user", "parts": [["text": prompt]]]],
+            "generationConfig": ["temperature": 0.2, "responseMimeType": "application/json"]
+        ]
+        let result = try await call(model: analysisModel, key: key, payload: payload)
+        let text = responseParts(result).compactMap { $0["text"] as? String }.joined(separator: "\n")
+        guard !text.isEmpty else { throw NSError(domain: "GeminiAPI", code: -4, userInfo: [NSLocalizedDescriptionKey: "한글 번역 결과가 비어 있습니다."]) }
+        return text
+    }
+
     static func generateImageWithCloudflare(prompt: String, accountID: String, apiToken: String, destination: URL) async throws {
         let model = "@cf/black-forest-labs/flux-1-schnell"
         guard let url = URL(string: "https://api.cloudflare.com/client/v4/accounts/\(accountID)/ai/run/\(model)") else {
