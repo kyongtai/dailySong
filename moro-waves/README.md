@@ -19,3 +19,6 @@ Audio originals are only read. Selected tracks are copied into the project befor
 ## Install
 
 Download the `MORO-WAVES-macOS` artifact from the GitHub Actions run, unzip it, and move the app to Applications. The unsigned test build may require Control-click > Open on first launch.
+
+
+Build pipeline: every change under `moro-waves/` produces a downloadable macOS `.app` ZIP artifact on GitHub Actions. This is an unsigned test build; FFmpeg is installed separately with Homebrew.
