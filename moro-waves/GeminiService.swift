@@ -175,13 +175,13 @@ enum GeminiService {
 
     static func generateImageWithCloudflare(prompt: String, accountID: String, apiToken: String, destination: URL) async throws {
         let model = "@cf/black-forest-labs/flux-1-schnell"
-        guard let url = URL(string: "https://api.cloudflare.com/client/v4/accounts/\\(accountID)/ai/run/\\(model)") else {
+        guard let url = URL(string: "https://api.cloudflare.com/client/v4/accounts/\(accountID)/ai/run/\(model)") else {
             throw NSError(domain: "CloudflareAI", code: -1, userInfo: [NSLocalizedDescriptionKey: "Cloudflare 이미지 API 주소가 올바르지 않습니다."])
         }
         var request = URLRequest(url: url)
         request.httpMethod = "POST"
         request.timeoutInterval = 300
-        request.setValue("Bearer \\(apiToken)", forHTTPHeaderField: "Authorization")
+        request.setValue("Bearer \(apiToken)", forHTTPHeaderField: "Authorization")
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         request.httpBody = try JSONSerialization.data(withJSONObject: [
             "prompt": prompt,
@@ -191,14 +191,14 @@ enum GeminiService {
         let status = (response as? HTTPURLResponse)?.statusCode ?? -1
         guard (200...299).contains(status) else {
             let detail = String(data: data, encoding: .utf8) ?? "응답을 읽을 수 없습니다."
-            throw NSError(domain: "CloudflareAI", code: status, userInfo: [NSLocalizedDescriptionKey: "Cloudflare 무료 이미지 생성 오류 (HTTP \\(status)): \\(String(detail.prefix(1600)))"])
+            throw NSError(domain: "CloudflareAI", code: status, userInfo: [NSLocalizedDescriptionKey: "Cloudflare 무료 이미지 생성 오류 (HTTP \(status)): \(String(detail.prefix(1600)))"])
         }
         guard let json = try JSONSerialization.jsonObject(with: data) as? [String: Any],
               let result = json["result"] as? [String: Any],
               let encoded = result["image"] as? String,
               let imageData = Data(base64Encoded: encoded) else {
             let detail = String(data: data, encoding: .utf8) ?? "응답을 읽을 수 없습니다."
-            throw NSError(domain: "CloudflareAI", code: -2, userInfo: [NSLocalizedDescriptionKey: "Cloudflare 응답에서 이미지 데이터를 찾을 수 없습니다. \\(String(detail.prefix(800)))"])
+            throw NSError(domain: "CloudflareAI", code: -2, userInfo: [NSLocalizedDescriptionKey: "Cloudflare 응답에서 이미지 데이터를 찾을 수 없습니다. \(String(detail.prefix(800)))"])
         }
         try imageData.write(to: destination, options: .atomic)
     }
