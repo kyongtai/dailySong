@@ -173,6 +173,35 @@ enum GeminiService {
         return text
     }
 
+    static func generateImageWithOpenRouter(prompt: String, key: String, destination: URL) async throws {
+        let url = URL(string: "https://openrouter.ai/api/v1/images")!
+        var request = URLRequest(url: url)
+        request.httpMethod = "POST"
+        request.timeoutInterval = 240
+        request.setValue("Bearer \(key)", forHTTPHeaderField: "Authorization")
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.httpBody = try JSONSerialization.data(withJSONObject: [
+            "model": "bytedance-seed/seedream-4.5",
+            "prompt": prompt,
+            "aspect_ratio": "16:9",
+            "resolution": "1K",
+            "response_format": "b64_json"
+        ])
+        let (data, response) = try await URLSession.shared.data(for: request)
+        let status = (response as? HTTPURLResponse)?.statusCode ?? -1
+        guard (200...299).contains(status) else {
+            let detail = String(data: data, encoding: .utf8) ?? "응답을 읽을 수 없습니다."
+            throw NSError(domain: "OpenRouterImage", code: status, userInfo: [NSLocalizedDescriptionKey: "OpenRouter 이미지 생성 오류 (HTTP \(status)): \(String(detail.prefix(1400)))"])
+        }
+        guard let json = try JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let images = json["data"] as? [[String: Any]],
+              let encoded = images.first?["b64_json"] as? String,
+              let imageData = Data(base64Encoded: encoded) else {
+            throw NSError(domain: "OpenRouterImage", code: -1, userInfo: [NSLocalizedDescriptionKey: "OpenRouter 응답에 이미지 데이터가 없습니다."])
+        }
+        try imageData.write(to: destination, options: .atomic)
+    }
+
     static func generateImage(prompt: String, key: String, destination: URL) async throws {
         let fullPrompt = """
         Create a premium cinematic 16:9 landscape background image for a MORO WAVES Soul, Jazz, Lo-fi Hop and Groove Pop YouTube playlist.
