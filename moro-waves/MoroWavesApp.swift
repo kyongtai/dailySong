@@ -413,7 +413,7 @@ final class Studio: ObservableObject {
                     }
                 }
                 try run(["-loglevel","error","-y","-f","concat","-safe","0","-i",list.path,"-vn","-c:a","aac","-b:a","192k",joined.path])
-                try run(["-loglevel","error","-y","-loop","1","-framerate","30","-i",bgCopy.path,"-i",joined.path,"-c:v","libx264","-tune","stillimage","-pix_fmt","yuv420p","-vf","scale=1920:1080:force_original_aspect_ratio=decrease,pad=1920:1080:(ow-iw)/2:(oh-ih)/2","-r","30","-c:a","aac","-b:a","192k","-shortest","-movflags","+faststart",video.path])
+                try run(["-loglevel","error","-y","-loop","1","-framerate","30","-i",bgCopy.path,"-i",joined.path,"-filter_complex","[0:v]scale=1920:1080:force_original_aspect_ratio=decrease,pad=1920:1080:(ow-iw)/2:(oh-ih)/2[bg];[1:a]showwaves=s=1600x90:mode=line:scale=lin:colors=0xD8B77A:rate=30,format=rgba,colorkey=black:0.08:0.0[wave];[bg][wave]overlay=160:900:shortest=1[v]","-map","[v]","-map","1:a","-c:v","libx264","-tune","stillimage","-pix_fmt","yuv420p","-r","30","-c:a","aac","-b:a","192k","-shortest","-movflags","+faststart",video.path])
                 // 영상 제작이 완료된 경우에만 원본 음원을 UsedAudio로 이동합니다.
                 // 원본 이동에 실패하면 원본은 보존하고 프로젝트 복사본을 남깁니다.
                 var moveFailures: [String] = []
