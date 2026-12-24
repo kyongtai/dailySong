@@ -205,8 +205,13 @@ enum GeminiService {
         request.timeoutInterval = 300
         request.setValue("Bearer \(apiToken)", forHTTPHeaderField: "Authorization")
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        let styledPrompt = """
+        (prompt)
+        Art style: hand-drawn Japanese anime illustration with delicate loose ink outlines and soft watercolor washes, warm muted earthy palette of cream, beige, olive green, sepia and charcoal, subtle paper grain, gentle natural sunlight, soft shadows, nostalgic cozy slice-of-life atmosphere. Painterly and slightly imperfect, elegant and understated, low saturation. Preserve the requested scene and subject; use this as the visual style only, do not automatically add a person or character.
+        Wide 16:9 landscape composition with uncluttered negative space for a title overlay. No text, lettering, logo, signature or watermark.
+        """ 
         request.httpBody = try JSONSerialization.data(withJSONObject: [
-            "prompt": prompt,
+            "prompt": styledPrompt,
             "steps": 4
         ])
         let (data, response) = try await URLSession.shared.data(for: request)
@@ -227,9 +232,10 @@ enum GeminiService {
 
     static func generateImage(prompt: String, key: String, destination: URL) async throws {
         let fullPrompt = """
-        Create a premium cinematic 16:9 landscape background image for a MORO WAVES Soul, Jazz, Lo-fi Hop and Groove Pop YouTube playlist.
-        Visual direction: \(prompt)
-        Composition: wide 16:9 frame, sophisticated editorial art direction, visually rich but uncluttered, strong focal point, balanced negative space for a title overlay, high quality lighting and texture.
+        Create a 16:9 landscape background image for a MORO WAVES Soul, Jazz, Lo-fi Hop and Groove Pop YouTube playlist.
+        Visual direction and scene: \(prompt)
+        Art style: hand-drawn Japanese anime illustration with delicate loose ink outlines and soft watercolor washes, warm muted earthy palette of cream, beige, olive green, sepia and charcoal, subtle paper grain, gentle natural sunlight, soft shadows, nostalgic cozy slice-of-life atmosphere. Painterly and slightly imperfect, elegant and understated, low saturation. Preserve the requested scene and subject; use this as the visual style only, do not automatically add a person or character.
+        Composition: wide 16:9 landscape, visually rich but uncluttered, strong focal point, balanced negative space for a title overlay.
         Do not render any text, letters, typography, logo, signature, or watermark. Return an image.
         """
         let payload: [String: Any] = [
