@@ -8,6 +8,7 @@ final class AutomationRunStore: ObservableObject {
     @Published private(set) var lastRunAt: Date?
     @Published private(set) var nextRunAt: Date?
     @Published private(set) var isRunning = false
+    @Published private(set) var needsRecovery = false
     @Published private(set) var logText = ""
 
     private let root = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("dailySong/AutomationData", isDirectory: true)
@@ -20,7 +21,11 @@ final class AutomationRunStore: ObservableObject {
         if let data = try? Data(contentsOf: stateURL),
            let state = try? JSONDecoder().decode(SavedState.self, from: data) {
             lastRunAt = state.lastRunAt
-            nextRunAt = state.nextRunAt
+            nextRunAt = state.runInProgress ? Date() : state.nextRunAt
+            needsRecovery = state.runInProgress
+            if state.runInProgress {
+                append("[복구 대기] 이전 실행이 정상 종료되지 않았습니다. 앱 시작 후 미완료 작업을 복구합니다.")
+            }
         }
         logText = (try? String(contentsOf: logURL, encoding: .utf8)) ?? ""
     }
@@ -32,6 +37,7 @@ final class AutomationRunStore: ObservableObject {
             throw NSError(domain: "Automation", code: 1, userInfo: [NSLocalizedDescriptionKey: "이미 자동화 작업이 실행 중입니다."])
         }
         isRunning = true
+        needsRecovery = false
         let now = Date()
         lastRunAt = now
         // 수동/정기 실행 모두 실행 시작 시점을 기준으로 다음 3일 주기를 다시 계산합니다.
@@ -44,6 +50,8 @@ final class AutomationRunStore: ObservableObject {
     func finish(success: Bool, detail: String) {
         append(success ? "[완료] \(detail)" : "[실패] \(detail)")
         isRunning = false
+        needsRecovery = false
+        saveState()
     }
 
     func record(_ stage: String, _ detail: String) {
@@ -64,7 +72,7 @@ final class AutomationRunStore: ObservableObject {
     }
 
     private func saveState() {
-        let state = SavedState(lastRunAt: lastRunAt, nextRunAt: nextRunAt)
+        let state = SavedState(lastRunAt: lastRunAt, nextRunAt: nextRunAt, runInProgress: isRunning)
         if let data = try? JSONEncoder().encode(state) {
             try? data.write(to: stateURL, options: .atomic)
         }
@@ -81,6 +89,7 @@ final class AutomationRunStore: ObservableObject {
     private struct SavedState: Codable {
         let lastRunAt: Date?
         let nextRunAt: Date?
+        let runInProgress: Bool
     }
 }
 
