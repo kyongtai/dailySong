@@ -144,8 +144,12 @@ struct PublishProject: Identifiable {
     func connectGoogle() {
         if clientID.isEmpty { clientID = readSecret(account: "client_id") ?? "" }
         guard !clientID.isEmpty else { status = "먼저 OAuth JSON 파일을 불러오세요."; return }
+        // Clear the previous account token before forcing an account-selection prompt.
+        refreshToken = ""
+        connected = false
+        saveSecret("", account: "refresh_token")
         busy = true
-        status = "Google 인증 페이지를 여는 중..."
+        status = "Google 계정 선택 페이지를 여는 중..."
         Task {
             do {
                 let tokens = try await OAuthLoopback.authorize(clientID: clientID, scope: scope)
@@ -289,7 +293,7 @@ enum OAuthLoopback {
                     c.queryItems = [
                         .init(name:"client_id",value:clientID), .init(name:"redirect_uri",value:redirectURI),
                         .init(name:"response_type",value:"code"), .init(name:"scope",value:scope),
-                        .init(name:"access_type",value:"offline"), .init(name:"prompt",value:"consent"),
+                        .init(name:"access_type",value:"offline"), .init(name:"prompt",value:"select_account consent"),
                         .init(name:"state",value:state), .init(name:"code_challenge",value:challenge),
                         .init(name:"code_challenge_method",value:"S256")
                     ]
@@ -396,7 +400,7 @@ struct PublisherView: View {
                 Spacer()
                 Button("업데이트") { model.updateClient() }.disabled(model.busy)
                 Button("OAuth JSON 불러오기") { importerMode="oauth"; showOAuthPicker=true; showVideoPicker=false }
-                Button(model.connected ? "Google 연결됨" : "Google 계정 연결") { model.connectGoogle() }.disabled(model.busy)
+                Button(model.connected ? "Google 계정 변경" : "Google 계정 연결") { model.connectGoogle() }.disabled(model.busy)
             }
             Divider()
             HStack {
