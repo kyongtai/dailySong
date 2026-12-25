@@ -970,37 +970,6 @@ struct ContentView: View {
                 }.disabled(automation.isRunning || automation.needsRecovery || studio.isUpdating)
             }
 
-            GroupBox("자동 플레이리스트") {
-                VStack(alignment: .leading, spacing: 12) {
-                    HStack { Text("플레이리스트 선곡 수"); Spacer(); Stepper("\(studio.playlistSelectionCount)곡", value: Binding(get: { studio.playlistSelectionCount }, set: { studio.setPlaylistSelectionCount($0) }), in: 1...30).frame(width: 130) }
-                    Text("미사용 음원을 무작위로 골라 영상으로 제작해 YouTube에 공개합니다.")
-                        .font(.callout)
-                    HStack {
-                        VStack(alignment: .leading, spacing: 5) {
-                            Text("실행 주기: 3일")
-                            Text("최근 실행: \(automation.lastRunAt.map(AutomationRunStore.dateText) ?? "기록 없음")")
-                            Text("다음 실행: \(automation.nextRunAt.map(AutomationRunStore.dateText) ?? "앱 첫 실행 시 시작")")
-                        }
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                        Spacer()
-                        Button {
-                            Task { await studio.runAutomationCycle(trigger: "수동 실행") }
-                        } label: {
-                            if automation.isRunning {
-                                ProgressView().controlSize(.small)
-                                Text("실행 중")
-                            } else {
-                                Image(systemName: "play.fill")
-                                Text("지금 실행")
-                            }
-                        }
-                        .disabled(automation.isRunning)
-                    }
-                }
-                .padding(4)
-            }
-
             GroupBox("Google 연결 및 업로드 채널") {
                 HStack(alignment: .center, spacing: 12) {
                     if !studio.youtubeChannelThumbnail.isEmpty, let url = URL(string: studio.youtubeChannelThumbnail) {
@@ -1036,6 +1005,38 @@ struct ContentView: View {
                     .disabled(studio.isCheckingGoogleConnection || automation.isRunning)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(4)
+            }
+
+
+            GroupBox("자동 플레이리스트") {
+                VStack(alignment: .leading, spacing: 12) {
+                    HStack { Text("플레이리스트 선곡 수"); Spacer(); Stepper("\(studio.playlistSelectionCount)곡", value: Binding(get: { studio.playlistSelectionCount }, set: { studio.setPlaylistSelectionCount($0) }), in: 1...30).frame(width: 130) }
+                    Text("미사용 음원을 무작위로 골라 영상으로 제작해 YouTube에 공개합니다.")
+                        .font(.callout)
+                    HStack {
+                        VStack(alignment: .leading, spacing: 5) {
+                            Text("실행 주기: 3일")
+                            Text("최근 실행: \(automation.lastRunAt.map(AutomationRunStore.dateText) ?? "기록 없음")")
+                            Text("다음 실행: \(automation.nextRunAt.map(AutomationRunStore.dateText) ?? "앱 첫 실행 시 시작")")
+                        }
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        Spacer()
+                        Button {
+                            Task { await studio.runAutomationCycle(trigger: "수동 실행") }
+                        } label: {
+                            if automation.isRunning {
+                                ProgressView().controlSize(.small)
+                                Text("실행 중")
+                            } else {
+                                Image(systemName: "play.fill")
+                                Text("지금 실행")
+                            }
+                        }
+                        .disabled(automation.isRunning)
+                    }
+                }
                 .padding(4)
             }
 
