@@ -36,6 +36,7 @@ struct PublishProject: Identifiable {
 
     init() {
         loadTokens()
+        loadHistory()
         scanProjects()
     }
 
@@ -128,7 +129,7 @@ struct PublishProject: Identifiable {
                 })
                 if let thumb = project.thumbnail { try? await YouTubeUploader.setThumbnail(thumb, videoID: videoID, token: token) }
                 status = "업로드 완료: https://www.youtube.com/watch?v=\(videoID)"
-                log += "\n\(Date()) · \(title) · https://youtu.be/\(videoID)"
+                appendHistory(title:title, videoID:videoID)
             } catch { status = "업로드 실패: \(error.localizedDescription)" }
             busy = false
         }
@@ -168,6 +169,20 @@ struct PublishProject: Identifiable {
         refreshToken = readSecret(account:"refresh_token") ?? ""
         connected = !refreshToken.isEmpty
         clientID = readSecret(account:"client_id") ?? ""
+    }
+    private var historyURL: URL {
+        FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("dailySong/YouTubePublisherData/upload-history.txt")
+    }
+    private func loadHistory() {
+        log = (try? String(contentsOf:historyURL,encoding:.utf8)) ?? ""
+    }
+    private func appendHistory(title:String, videoID:String) {
+        let entry = "\(Date()) · \(title) · https://youtu.be/\(videoID)"
+        log = log.isEmpty ? entry : log + "\n" + entry
+        do {
+            try FileManager.default.createDirectory(at:historyURL.deletingLastPathComponent(),withIntermediateDirectories:true)
+            try log.write(to:historyURL,atomically:true,encoding:.utf8)
+        } catch { status = "업로드는 완료됐지만 이력 저장에 실패했습니다: \(error.localizedDescription)" }
     }
 }
 
