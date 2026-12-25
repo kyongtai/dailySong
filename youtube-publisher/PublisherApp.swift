@@ -40,6 +40,37 @@ struct PublishProject: Identifiable {
         scanProjects()
     }
 
+    func updateClient() {
+        guard !busy else { return }
+        let root = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("dailySong", isDirectory: true)
+        let script = root.appendingPathComponent("macos/update_youtube_publisher_client.sh")
+        guard FileManager.default.fileExists(atPath: script.path) else {
+            status = "업데이트 스크립트를 찾을 수 없습니다: \\(script.path)"
+            return
+        }
+        busy = true
+        status = "업데이트 확인 및 설치 중..."
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: "/bin/bash")
+        process.arguments = [script.path]
+        process.currentDirectoryURL = root
+        process.standardOutput = FileHandle.nullDevice
+        process.standardError = FileHandle.nullDevice
+        process.terminationHandler = { [weak self] task in
+            Task { @MainActor in
+                self?.busy = false
+                self?.status = task.terminationStatus == 0
+                    ? "업데이트 및 재설치가 완료되었습니다."
+                    : "업데이트에 실패했습니다. 터미널에서 업데이트 스크립트를 실행해 로그를 확인하세요."
+            }
+        }
+        do { try process.run() }
+        catch {
+            busy = false
+            status = "업데이트 실행 실패: \\(error.localizedDescription)"
+        }
+    }
+
     func scanProjects() {
         let base = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("dailySong/PlaylistStudioData")
         var found: [PublishProject] = []
@@ -347,6 +378,7 @@ struct PublisherView: View {
                     Text("YOUTUBE PUBLISHER").font(.system(size:10,weight:.semibold)).tracking(3).foregroundStyle(.secondary)
                 }
                 Spacer()
+                Button("업데이트") { model.updateClient() }.disabled(model.busy)
                 Button("OAuth JSON 불러오기") { showOAuthPicker=true }
                 Button(model.connected ? "Google 연결됨" : "Google 계정 연결") { model.connectGoogle() }.disabled(model.busy)
             }
@@ -400,7 +432,7 @@ struct PublisherView: View {
             Text(model.status).font(.callout).textSelection(.enabled)
             if !model.log.isEmpty { Text(model.log).font(.caption).foregroundStyle(.secondary).lineLimit(3) }
         }
-        .padding(20).frame(minWidth:760,minHeight:720)
+        .padding(20).frame(minWidth:760,minHeight:720,alignment:.topLeading)
         .onChange(of:model.selectedID) { _ in
             if let item=model.selected { editedTitle=item.title; editedDescription=item.description }
         }
