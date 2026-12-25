@@ -59,6 +59,7 @@ final class Studio: ObservableObject {
     @Published var uploadStatus = "대기 중"
     @Published var isUpdating = false
     @Published var updateMessage = "업데이트 준비 중..."
+    @Published var updateLogText = ""
     @Published var googleConnectionStatus = "Google 연결 확인 중..."
     @Published var isGoogleConnected = false
     @Published var isCheckingGoogleConnection = false
@@ -130,9 +131,11 @@ final class Studio: ObservableObject {
         guard isUpdating else { return }
         let logURL = FileManager.default.homeDirectoryForCurrentUser
             .appendingPathComponent("dailySong/AutomationData/auto-publisher-update.log")
-        if let content = try? String(contentsOf: logURL, encoding: .utf8),
-           let lastLine = content.split(separator: "\n").last {
-            updateMessage = String(lastLine)
+        if let content = try? String(contentsOf: logURL, encoding: .utf8) {
+            updateLogText = String(content.suffix(24000))
+            if let lastLine = content.split(separator: "\n").last, updateProcess?.isRunning == true {
+                updateMessage = String(lastLine)
+            }
         }
         if let process = updateProcess, !process.isRunning {
             isUpdating = false
@@ -908,6 +911,21 @@ final class Studio: ObservableObject {
         add(panel.urls)
     }
 
+    func copyUpdateLog() {
+        let logURL = FileManager.default.homeDirectoryForCurrentUser
+            .appendingPathComponent("dailySong/AutomationData/auto-publisher-update.log")
+        let content = (try? String(contentsOf: logURL, encoding: .utf8)) ?? updateLogText
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(content, forType: .string)
+        updateMessage = "업데이트 로그를 클립보드에 복사했습니다."
+    }
+
+    func openUpdateLog() {
+        let logURL = FileManager.default.homeDirectoryForCurrentUser
+            .appendingPathComponent("dailySong/AutomationData/auto-publisher-update.log")
+        NSWorkspace.shared.activateFileViewerSelecting([logURL])
+    }
+
     func updateApp() {
         guard !automation.isRunning && !automation.needsRecovery else {
             status = "자동화 실행 또는 복구 대기 중에는 업데이트할 수 없습니다."
@@ -1119,25 +1137,46 @@ struct UpdateProgressView: View {
     @ObservedObject private var studio = Studio.shared
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
+        VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 10) {
                 if studio.isUpdating { ProgressView().controlSize(.regular) }
                 else { Image(systemName: studio.updateMessage.contains("완료") ? "checkmark.circle.fill" : "exclamationmark.triangle.fill") }
                 Text("MORO WAVES Auto Publisher 업데이트").font(.headline)
+                Spacer()
+                Text(studio.isUpdating ? "진행 중" : "종료")
+                    .font(.caption).foregroundStyle(.secondary)
             }
             Text(studio.updateMessage)
                 .font(.callout)
                 .foregroundStyle(.secondary)
-                .lineLimit(3)
+                .lineLimit(2)
+                .textSelection(.enabled)
             ProgressView()
                 .progressViewStyle(.linear)
                 .opacity(studio.isUpdating ? 1 : 0)
+            HStack {
+                Text("업데이트 상세 로그")
+                    .font(.caption.weight(.semibold))
+                Spacer()
+                Button("로그 복사") { studio.copyUpdateLog() }
+                Button("로그 파일 열기") { studio.openUpdateLog() }
+            }
+            ScrollView {
+                Text(studio.updateLogText.isEmpty ? "로그를 불러오는 중입니다..." : studio.updateLogText)
+                    .font(.system(.caption2, design: .monospaced))
+                    .textSelection(.enabled)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(8)
+            }
+            .background(Color(nsColor: .textBackgroundColor))
+            .clipShape(RoundedRectangle(cornerRadius: 6))
+            .overlay(RoundedRectangle(cornerRadius: 6).stroke(Color.secondary.opacity(0.2)))
             Text("업데이트가 끝나면 새 버전이 자동으로 실행됩니다.")
                 .font(.caption)
                 .foregroundStyle(.secondary)
         }
-        .padding(22)
-        .frame(width: 440, height: 150)
+        .padding(16)
+        .frame(minWidth: 560, idealWidth: 680, minHeight: 360, idealHeight: 460)
     }
 }
 
@@ -1150,7 +1189,7 @@ struct MoroWavesAutoPublisherApp: App {
         Window("업데이트 진행", id: "update-progress") {
             UpdateProgressView()
         }
-        .defaultSize(width: 440, height: 150)
+        .defaultSize(width: 680, height: 460)
         .windowResizability(.contentSize)
     }
 }
