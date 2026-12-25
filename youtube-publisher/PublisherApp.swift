@@ -186,48 +186,60 @@ enum OAuthLoopback {
         let challenge = Data(SHA256.hash(data: Data(verifier.utf8))).base64URLEncoded
         return try await withCheckedThrowingContinuation { continuation in
             var completed = false
+            var redirectURI = ""
             listener.newConnectionHandler = { connection in
                 connection.start(queue: .main)
                 connection.receive(minimumIncompleteLength: 1, maximumLength: 16384) { data, _, _, _ in
                     guard let data, let request = String(data:data,encoding:.utf8),
-                          let first = request.components(separatedBy:"\r\n").first,
+                          let first = request.components(separatedBy:"\\r\\n").first,
                           let path = first.split(separator:" ").dropFirst().first,
-                          let components = URLComponents(string:"http://localhost\(path)"),
-                          let code = components.queryItems?.first(where:{$0.name=="code"})?.value,
-                          components.queryItems?.first(where:{$0.name=="state"})?.value == state else {
-                        let body = "HTTP/1.1 400 Bad Request\r\nContent-Length: 23\r\n\r\nAuthentication failed."
+                          let components = URLComponents(string:"http://localhost\\(path)"),
+                          let returnedState = components.queryItems?.first(where:{$0.name=="state"})?.value,
+                          returnedState == state else {
+                        let body = "HTTP/1.1 400 Bad Request\\r\\nContent-Length: 23\\r\\nConnection: close\\r\\n\\r\\nAuthentication failed."
                         connection.send(content:Data(body.utf8),completion:.contentProcessed({_ in}))
                         return
                     }
-                    let body = "HTTP/1.1 200 OK\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: 66\r\nConnection: close\r\n\r\n<html><body>Google authorization complete. You can close this tab.</body></html>"
-                    connection.send(content:Data(body.utf8),completion:.contentProcessed({_ in}))
-                    guard !completed else { return }; completed = true
-                    listener.cancel()
+                    if let error = components.queryItems?.first(where:{$0.name=="error"})?.value {
+                        let body = "HTTP/1.1 200 OK\\r\\nContent-Length: 44\\r\\nConnection: close\\r\\n\\r\\nGoogle authorization was not completed."
+                        connection.send(content:Data(body.utf8),completion:.contentProcessed({_ in}))
+                        guard !completed else { return }; completed = true; listener.cancel()
+                        continuation.resume(throwing:NSError(domain:"OAuth",code:5,userInfo:[NSLocalizedDescriptionKey:error]))
+                        return
+                    }
+                    guard let code = components.queryItems?.first(where:{$0.name=="code"})?.value else { return }
+                    let html = "<html><body>Google authorization complete. You can close this tab.</body></html>"
+                    let response = "HTTP/1.1 200 OK\\r\\nContent-Type: text/html; charset=utf-8\\r\\nContent-Length: \\(html.utf8.count)\\r\\nConnection: close\\r\\n\\r\\n\\(html)"
+                    connection.send(content:Data(response.utf8),completion:.contentProcessed({_ in}))
+                    guard !completed else { return }; completed = true; listener.cancel()
                     Task {
                         do {
-                            let tokens = try await exchange(code:code, clientID:clientID, verifier:verifier, redirect:"http://127.0.0.1:\(listener.port?.rawValue ?? 0)")
+                            let tokens = try await exchange(code:code, clientID:clientID, verifier:verifier, redirect:redirectURI)
                             continuation.resume(returning:tokens)
                         } catch { continuation.resume(throwing:error) }
                     }
                 }
             }
             listener.stateUpdateHandler = { stateValue in
-                if case .failed(let error) = stateValue, !completed { completed = true; continuation.resume(throwing:error) }
+                switch stateValue {
+                case .ready:
+                    guard !completed, let port = listener.port?.rawValue else { return }
+                    redirectURI = "http://127.0.0.1:\\(port)"
+                    var c = URLComponents(string:"https://accounts.google.com/o/oauth2/v2/auth")!
+                    c.queryItems = [
+                        .init(name:"client_id",value:clientID), .init(name:"redirect_uri",value:redirectURI),
+                        .init(name:"response_type",value:"code"), .init(name:"scope",value:scope),
+                        .init(name:"access_type",value:"offline"), .init(name:"prompt",value:"consent"),
+                        .init(name:"state",value:state), .init(name:"code_challenge",value:challenge),
+                        .init(name:"code_challenge_method",value:"S256")
+                    ]
+                    if let url = c.url { NSWorkspace.shared.open(url) }
+                case .failed(let error):
+                    if !completed { completed = true; continuation.resume(throwing:error) }
+                default: break
+                }
             }
             listener.start(queue:.main)
-            listener.queue.asyncAfter(deadline:.now()+0.2) {
-                guard let port = listener.port?.rawValue else { return }
-                let redirect = "http://127.0.0.1:\(port)"
-                var c = URLComponents(string:"https://accounts.google.com/o/oauth2/v2/auth")!
-                c.queryItems = [
-                    .init(name:"client_id",value:clientID), .init(name:"redirect_uri",value:redirect),
-                    .init(name:"response_type",value:"code"), .init(name:"scope",value:scope),
-                    .init(name:"access_type",value:"offline"), .init(name:"prompt",value:"consent"),
-                    .init(name:"state",value:state), .init(name:"code_challenge",value:challenge),
-                    .init(name:"code_challenge_method",value:"S256")
-                ]
-                if let url = c.url { NSWorkspace.shared.open(url) }
-            }
         }
     }
 
@@ -235,11 +247,17 @@ enum OAuthLoopback {
         var req = URLRequest(url:URL(string:"https://oauth2.googleapis.com/token")!)
         req.httpMethod = "POST"; req.setValue("application/x-www-form-urlencoded",forHTTPHeaderField:"Content-Type")
         let values = ["client_id":clientID,"code":code,"code_verifier":verifier,"redirect_uri":redirect,"grant_type":"authorization_code"]
-        req.httpBody = Data(values.map{"\($0.key)=\($0.value.addingPercentEncoding(withAllowedCharacters:.urlQueryValueAllowed) ?? $0.value)"}.joined(separator:"&").utf8)
+        req.httpBody = Data(values.map{"\\($0.key)=\\($0.value.addingPercentEncoding(withAllowedCharacters:.urlQueryValueAllowed) ?? $0.value)"}.joined(separator:"&").utf8)
         let (data,_) = try await URLSession.shared.data(for:req)
         let json = try JSONSerialization.jsonObject(with:data) as? [String:Any] ?? [:]
         guard let access = json["access_token"] as? String else { throw NSError(domain:"OAuth",code:4,userInfo:[NSLocalizedDescriptionKey:String(data:data,encoding:.utf8) ?? "토큰 교환 실패"]) }
         return OAuthTokens(access:access,refresh:json["refresh_token"] as? String ?? "")
+    }
+}
+
+extension Data {
+    var base64URLEncoded: String {
+        base64EncodedString().replacingOccurrences(of:"+",with:"-").replacingOccurrences(of:"/",with:"_").replacingOccurrences(of:"=",with:"")
     }
 }
 
