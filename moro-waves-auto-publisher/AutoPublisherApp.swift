@@ -929,7 +929,8 @@ final class Studio: ObservableObject {
             isUpdating = false
             status = "업데이트 시작 실패: \(error.localizedDescription)"
         }
-    }}
+    }
+}
 
 struct ContentView: View {
     @StateObject private var studio: Studio
