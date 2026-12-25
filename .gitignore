@@ -7,3 +7,9 @@ logs/
 
 # Generated audio is published to GitHub Releases
 songs/*.mp3
+
+# YouTube Publisher local data and build artifacts
+YouTubePublisherData/
+youtube-publisher/build/
+client_secret*.json
+token*.json
