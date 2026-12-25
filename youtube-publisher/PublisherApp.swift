@@ -254,6 +254,7 @@ struct PublishProject: Identifiable {
     private func isInsufficientScope(_ error: Error) -> Bool {
         let message = error.localizedDescription.lowercased()
         return message.contains("access_token_scope_insufficient")
+            || message.contains("youtube.readonly")
             || message.contains("insufficient authentication scopes")
             || message.contains("insufficientpermissions")
             || message.contains("insufficient permission")
