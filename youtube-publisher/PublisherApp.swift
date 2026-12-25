@@ -264,7 +264,10 @@ struct PublishProject: Identifiable {
         var request = URLRequest(url: URL(string: "https://www.googleapis.com/youtube/v3/channels?part=snippet&mine=true")!)
         request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
         let (data, response) = try await URLSession.shared.data(for: request)
-        guard let http = response as? HTTPURLResponse, (200...299).contains(http.statusCode) else {
+        guard let http = response as? HTTPURLResponse else {
+            throw NSError(domain: "YouTubeChannel", code: 0, userInfo: [NSLocalizedDescriptionKey: "YouTube 채널 조회 응답을 확인할 수 없습니다."])
+        }
+        if !(200...299).contains(http.statusCode) {
             let responseText = String(data: data, encoding: .utf8) ?? ""
             if http.statusCode == 403 && (responseText.lowercased().contains("access_token_scope_insufficient") || responseText.lowercased().contains("insufficient authentication scopes")) {
                 throw NSError(domain: "YouTubeChannel", code: 403, userInfo: [NSLocalizedDescriptionKey: "YouTube 채널 조회 권한 부족: youtube.readonly"])
