@@ -29,6 +29,8 @@ struct PublishProject: Identifiable {
     @Published var publishAt = ""
     @Published var busy = false
     @Published var startupChecking = true
+    @Published var showUpdateProgress = false
+    @Published var updateMessage = "업데이트 준비 중..."
     @Published var log = ""
     @Published var diagnostics = ""
 
@@ -44,6 +46,7 @@ struct PublishProject: Identifiable {
         NSPasteboard.general.setString(text, forType: .string)
         status = "로그를 클립보드에 복사했습니다."
     }
+    private var updaterProcess: Process?
     private var uploadedProjectPaths = Set<String>()
     private var clientID = ""
     private var clientSecret = ""
@@ -103,10 +106,42 @@ struct PublishProject: Identifiable {
             process.currentDirectoryURL = root
             process.standardOutput = logHandle
             process.standardError = logHandle
+            process.terminationHandler = { [weak self] finished in
+                DispatchQueue.main.async {
+                    guard let self, finished.terminationStatus != 0 else { return }
+                    self.showUpdateProgress = false
+                    self.busy = false
+                    self.status = "업데이트에 실패했습니다. 기존 앱으로 계속 실행합니다. 로그를 확인하세요."
+                    self.record("업데이트 프로세스 종료 코드: \\(finished.terminationStatus)")
+                }
+            }
             try process.run()
+            updaterProcess = process
             try? logHandle.close()
-            status = "업데이트를 시작했습니다. 최신 버전 설치 후 앱이 다시 실행됩니다. 로그: \(logURL.path)"
-            record("업데이트 프로세스를 앱과 분리해 실행했습니다.")
+            showUpdateProgress = true
+            updateMessage = "GitHub에서 최신 버전을 가져오는 중..."
+            status = "업데이트 진행 중..."
+            record("업데이트 진행 창을 표시하고 설치를 시작했습니다.")
+            Task { @MainActor in
+                let stages = [
+                    ("현재 커밋:", "현재 버전 확인 중..."),
+                    ("최신 커밋:", "GitHub 최신 코드 반영 중..."),
+                    ("업데이트된 커밋:", "최신 코드 다운로드 완료. 앱을 빌드하는 중..."),
+                    ("빌드", "앱 빌드 중..."),
+                    ("설치 완료:", "새 버전 설치 완료. 앱을 다시 실행합니다.")
+                ]
+                while self.showUpdateProgress {
+                    if let data = try? Data(contentsOf: logURL),
+                       let contents = String(data: data, encoding: .utf8) {
+                        let lines = contents.components(separatedBy: .newlines).suffix(30)
+                        if let line = lines.last(where: { !$0.trimmingCharacters(in: .whitespaces).isEmpty }) {
+                            let matched = stages.last(where: { line.localizedCaseInsensitiveContains($0.0) })
+                            self.updateMessage = matched?.1 ?? line
+                        }
+                    }
+                    try? await Task.sleep(nanoseconds: 500_000_000)
+                }
+            }
             return true
         } catch {
             status = "업데이트 실행 실패: \(error.localizedDescription)"
@@ -684,6 +719,26 @@ struct PublisherView: View {
         }
         .disabled(model.busy && model.status.contains("자동 업데이트"))
         .disabled(model.startupChecking || (model.busy && model.status.contains("자동 업데이트")))
+        .overlay {
+            if model.showUpdateProgress {
+                ZStack {
+                    Color.black.opacity(0.32).ignoresSafeArea()
+                    VStack(spacing:16) {
+                        ProgressView().controlSize(.large)
+                        Text("MORO WAVES 업데이트").font(.headline)
+                        Text(model.updateMessage).font(.callout).foregroundStyle(.secondary)
+                            .multilineTextAlignment(.center).lineLimit(3)
+                        Text("최신 버전 설치가 끝나면 창이 닫히고 앱이 다시 실행됩니다.")
+                            .font(.caption).foregroundStyle(.secondary).multilineTextAlignment(.center)
+                    }
+                    .padding(28).frame(width:360)
+                    .background(.regularMaterial,in:RoundedRectangle(cornerRadius:16))
+                    .shadow(radius:20)
+                }
+                .transition(.opacity)
+            }
+        }
+        .animation(.easeInOut(duration:0.2),value:model.showUpdateProgress)
         .padding(20).frame(minWidth:760,minHeight:720,alignment:.topLeading)
         .onChange(of:model.selectedID) { _ in
             if let item=model.selected { editedTitle=item.title; editedDescription=item.description }
