@@ -887,14 +887,14 @@ final class Studio: ObservableObject {
         }
         let root = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("dailySong")
         let script = root.appendingPathComponent("macos/update_moro_waves_auto_publisher.sh")
-        guard FileManager.default.fileExists(atPath: script.path) else {
-            status = "Auto Publisher 업데이트 파일을 찾을 수 없습니다. ~/dailySong 저장소 위치를 확인하세요."
+        guard FileManager.default.fileExists(atPath: root.path) else {
+            status = "~/dailySong 저장소 폴더를 찾을 수 없습니다."
             return
         }
         do {
             let process = Process()
             process.executableURL = URL(fileURLWithPath: "/bin/bash")
-            process.arguments = [script.path]
+            process.arguments = ["-lc", "cd \"\(root.path)\" && git pull --ff-only origin main && bash \"\(script.path)\""]
             process.currentDirectoryURL = root
             try process.run()
             status = "업데이트를 시작했습니다. 앱이 종료된 뒤 최신 버전으로 다시 실행됩니다."
