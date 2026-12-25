@@ -144,7 +144,7 @@ enum AutomaticYouTubePublisher {
         }
     }
 
-    static func upload(video: URL, title: String, description: String, tags: [String], thumbnail: URL?) async throws -> String {
+    static func upload(video: URL, project: URL, title: String, description: String, tags: [String], thumbnail: URL?) async throws -> String {
         let token = try await accessToken()
         try await verifyChannel(token: token)
         let size = (try FileManager.default.attributesOfItem(atPath: video.path)[.size] as? NSNumber)?.int64Value ?? 0
@@ -160,29 +160,67 @@ enum AutomaticYouTubePublisher {
             ],
             "status": ["privacyStatus": "public"]
         ]
-        var initRequest = URLRequest(url: URL(string: "https://www.googleapis.com/upload/youtube/v3/videos?uploadType=resumable&part=snippet,status")!)
-        initRequest.httpMethod = "POST"
-        initRequest.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
-        initRequest.setValue("application/json; charset=UTF-8", forHTTPHeaderField: "Content-Type")
-        initRequest.setValue("video/mp4", forHTTPHeaderField: "X-Upload-Content-Type")
-        initRequest.setValue(String(size), forHTTPHeaderField: "X-Upload-Content-Length")
-        initRequest.httpBody = try JSONSerialization.data(withJSONObject: metadata)
-        let (sessionData, sessionResponse) = try await URLSession.shared.data(for: initRequest)
-        let sessionStatus = (sessionResponse as? HTTPURLResponse)?.statusCode ?? -1
-        guard (200...299).contains(sessionStatus),
-              let uploadURL = (sessionResponse as? HTTPURLResponse)?.value(forHTTPHeaderField: "Location").flatMap(URL.init(string:)) else {
-            throw NSError(domain: "AutoYouTube", code: sessionStatus, userInfo: [NSLocalizedDescriptionKey: "YouTube 업로드 세션 생성 실패 (HTTP \(sessionStatus)): \(String(data: sessionData, encoding: .utf8) ?? "")"])
+        let sessionFile = project.appendingPathComponent("youtube-upload-session.txt")
+        var uploadURL: URL?
+        var offset: Int64 = 0
+
+        if let saved = try? String(contentsOf: sessionFile, encoding: .utf8).trimmingCharacters(in: .whitespacesAndNewlines),
+           let existingURL = URL(string: saved) {
+            var probe = URLRequest(url: existingURL)
+            probe.httpMethod = "PUT"
+            probe.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+            probe.setValue("0", forHTTPHeaderField: "Content-Length")
+            probe.setValue("bytes */\(size)", forHTTPHeaderField: "Content-Range")
+            let (data, response) = try await URLSession.shared.data(for: probe)
+            let status = (response as? HTTPURLResponse)?.statusCode ?? -1
+            if status == 200 || status == 201 {
+                let json = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] ?? [:]
+                if let videoID = json["id"] as? String {
+                    try? FileManager.default.removeItem(at: sessionFile)
+                    if let thumbnail { try? await setThumbnail(thumbnail, videoID: videoID, token: token) }
+                    return videoID
+                }
+            } else if status == 308 {
+                uploadURL = existingURL
+                offset = Self.confirmedOffset((response as? HTTPURLResponse)?.value(forHTTPHeaderField: "Range")) ?? 0
+            } else if status == 404 || status == 410 {
+                try? FileManager.default.removeItem(at: sessionFile)
+            } else {
+                throw NSError(domain: "AutoYouTube", code: status, userInfo: [NSLocalizedDescriptionKey: "기존 YouTube 업로드 세션 확인 실패 (HTTP \(status)): \(String(data: data, encoding: .utf8) ?? "")"])
+            }
         }
 
+        if uploadURL == nil {
+            var initRequest = URLRequest(url: URL(string: "https://www.googleapis.com/upload/youtube/v3/videos?uploadType=resumable&part=snippet,status")!)
+            initRequest.httpMethod = "POST"
+            initRequest.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+            initRequest.setValue("application/json; charset=UTF-8", forHTTPHeaderField: "Content-Type")
+            initRequest.setValue("video/mp4", forHTTPHeaderField: "X-Upload-Content-Type")
+            initRequest.setValue(String(size), forHTTPHeaderField: "X-Upload-Content-Length")
+            initRequest.httpBody = try JSONSerialization.data(withJSONObject: metadata)
+            let (sessionData, sessionResponse) = try await URLSession.shared.data(for: initRequest)
+            let sessionStatus = (sessionResponse as? HTTPURLResponse)?.statusCode ?? -1
+            guard (200...299).contains(sessionStatus),
+                  let location = (sessionResponse as? HTTPURLResponse)?.value(forHTTPHeaderField: "Location"),
+                  let createdURL = URL(string: location) else {
+                throw NSError(domain: "AutoYouTube", code: sessionStatus, userInfo: [NSLocalizedDescriptionKey: "YouTube 업로드 세션 생성 실패 (HTTP \(sessionStatus)): \(String(data: sessionData, encoding: .utf8) ?? "")"])
+            }
+            uploadURL = createdURL
+            offset = 0
+            try location.write(to: sessionFile, atomically: true, encoding: .utf8)
+        }
+
+        guard let destinationURL = uploadURL else {
+            throw NSError(domain: "AutoYouTube", code: 4, userInfo: [NSLocalizedDescriptionKey: "YouTube 업로드 세션 주소를 확인하지 못했습니다."])
+        }
         let handle = try FileHandle(forReadingFrom: video)
         defer { try? handle.close() }
         let chunkSize = 8 * 1024 * 1024
-        var offset: Int64 = 0
         while offset < size {
             try handle.seek(toOffset: UInt64(offset))
             let chunk = try handle.read(upToCount: Int(min(Int64(chunkSize), size - offset))) ?? Data()
             guard !chunk.isEmpty else { break }
-            var request = URLRequest(url: uploadURL)
+            var request = URLRequest(url: destinationURL)
             request.httpMethod = "PUT"
             request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
             request.setValue("video/mp4", forHTTPHeaderField: "Content-Type")
@@ -190,20 +228,27 @@ enum AutomaticYouTubePublisher {
             request.httpBody = chunk
             let (data, response) = try await URLSession.shared.data(for: request)
             let status = (response as? HTTPURLResponse)?.statusCode ?? -1
-            offset += Int64(chunk.count)
             if status == 200 || status == 201 {
                 let json = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] ?? [:]
                 guard let videoID = json["id"] as? String else {
                     throw NSError(domain: "AutoYouTube", code: 2, userInfo: [NSLocalizedDescriptionKey: "업로드 응답에서 YouTube 영상 ID를 찾지 못했습니다."])
                 }
+                try? FileManager.default.removeItem(at: sessionFile)
                 if let thumbnail { try? await setThumbnail(thumbnail, videoID: videoID, token: token) }
                 return videoID
             }
             guard status == 308 else {
                 throw NSError(domain: "AutoYouTube", code: status, userInfo: [NSLocalizedDescriptionKey: "YouTube 영상 업로드 실패 (HTTP \(status)): \(String(data: data, encoding: .utf8) ?? "")"])
             }
+            offset = Self.confirmedOffset((response as? HTTPURLResponse)?.value(forHTTPHeaderField: "Range")) ?? (offset + Int64(chunk.count))
         }
-        throw NSError(domain: "AutoYouTube", code: 3, userInfo: [NSLocalizedDescriptionKey: "YouTube 업로드가 완료되지 않았습니다."])
+        throw NSError(domain: "AutoYouTube", code: 3, userInfo: [NSLocalizedDescriptionKey: "YouTube 업로드가 완료되지 않았습니다. 다음 실행에서 저장된 업로드 세션을 이어서 시도합니다."])
+    }
+
+    private static func confirmedOffset(_ range: String?) -> Int64? {
+        guard let range, let dash = range.lastIndex(of: "-"),
+              let lastByte = Int64(range[range.index(after: dash)...]) else { return nil }
+        return lastByte + 1
     }
 
     private static func setThumbnail(_ image: URL, videoID: String, token: String) async throws {
