@@ -1,0 +1,17 @@
+name: MORO WAVES macOS build
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "moro-waves/**"
+      - "macos/install_moro_waves_client.sh"
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: macos-14
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build Playlist Studio
+        run: bash moro-waves/build.sh
