@@ -18,6 +18,7 @@ final class AutomationRunStore: ObservableObject {
 
     init() {
         try? FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        logText = (try? String(contentsOf: logURL, encoding: .utf8)) ?? ""
         if let data = try? Data(contentsOf: stateURL),
            let state = try? JSONDecoder().decode(SavedState.self, from: data) {
             lastRunAt = state.lastRunAt
@@ -27,7 +28,6 @@ final class AutomationRunStore: ObservableObject {
                 append("[복구 대기] 이전 실행이 정상 종료되지 않았습니다. 앱 시작 후 미완료 작업을 복구합니다.")
             }
         }
-        logText = (try? String(contentsOf: logURL, encoding: .utf8)) ?? ""
     }
 
     var isDue: Bool { nextRunAt == nil || nextRunAt! <= Date() }
