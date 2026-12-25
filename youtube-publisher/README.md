@@ -40,3 +40,6 @@ Manual MP4 imports are copied to:
 - YouTube may reject custom thumbnails due to format, size, or channel eligibility; video upload remains successful if thumbnail upload fails.
 - Google OAuth consent-screen testing mode may require adding the Google account as a test user.
 - YouTube API project verification and upload restrictions are controlled by Google, not this app.
+
+## OAuth testing-mode note
+If the OAuth consent screen is External and remains in Testing, Google limits access to listed test users and expires the authorization (including refresh tokens) after 7 days for YouTube upload scope. Add the Google account that owns the target channel under Google Auth Platform → Audience → Test users. For longer-term use, review Google's production publishing and verification requirements.
