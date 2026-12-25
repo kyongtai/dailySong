@@ -262,14 +262,6 @@ final class Studio: ObservableObject {
             sourceRect.size.height = cropHeight
         }
         original.draw(in: NSRect(origin: .zero, size: size), from: sourceRect, operation: .sourceOver, fraction: 1)
-        // Keep the illustration visible; use only a restrained lower fade behind the title.
-        let shade = NSGradient(colors: [
-            NSColor.black.withAlphaComponent(0.0),
-            NSColor.black.withAlphaComponent(0.10),
-            NSColor.black.withAlphaComponent(0.62)
-        ])!
-        shade.draw(in: NSRect(x: 0, y: 0, width: 1920, height: 390), angle: 90)
-
         let left: CGFloat = 118
         let labelParagraph = NSMutableParagraphStyle()
         labelParagraph.alignment = .left
@@ -413,7 +405,7 @@ final class Studio: ObservableObject {
                     }
                 }
                 try run(["-loglevel","error","-y","-f","concat","-safe","0","-i",list.path,"-vn","-c:a","aac","-b:a","192k",joined.path])
-                try run(["-loglevel","error","-y","-loop","1","-framerate","30","-i",bgCopy.path,"-i",joined.path,"-filter_complex","[0:v]scale=1920:1080:force_original_aspect_ratio=decrease,pad=1920:1080:(ow-iw)/2:(oh-ih)/2[bg];[1:a]showfreqs=s=420x35:mode=bar:ascale=log:fscale=log:win_size=2048:colors=0xD8B77A:rate=30,format=rgba,colorkey=black:0.08:0.0[eq];[bg][eq]overlay=(W-w)/2:980:shortest=1[v]","-map","[v]","-map","1:a","-c:v","libx264","-tune","stillimage","-pix_fmt","yuv420p","-r","30","-c:a","aac","-b:a","192k","-shortest","-movflags","+faststart",video.path])
+                try run(["-loglevel","error","-y","-loop","1","-framerate","30","-i",bgCopy.path,"-i",joined.path,"-filter_complex","[0:v]scale=1920:1080:force_original_aspect_ratio=decrease,pad=1920:1080:(ow-iw)/2:(oh-ih)/2[bg];[1:a]showfreqs=s=24x35:mode=bar:ascale=log:fscale=log:win_size=2048:colors=0xD8B77A:rate=30,scale=408x35:flags=neighbor,drawgrid=w=17:h=1000:t=5:c=black@1,format=rgba,colorkey=black:0.08:0.0[eq];[bg][eq]overlay=(W-w)/2:980:shortest=1[v]","-map","[v]","-map","1:a","-c:v","libx264","-tune","stillimage","-pix_fmt","yuv420p","-r","30","-c:a","aac","-b:a","192k","-shortest","-movflags","+faststart",video.path])
                 // 영상 제작이 완료된 경우에만 원본 음원을 UsedAudio로 이동합니다.
                 // 원본 이동에 실패하면 원본은 보존하고 프로젝트 복사본을 남깁니다.
                 var moveFailures: [String] = []
