@@ -73,7 +73,7 @@ final class Studio: ObservableObject {
         locateFFmpeg()
         loadSettings()
         refreshSongProgress()
-        progressTimer = Timer.scheduledTimer(withTimeInterval: 5, repeats: true) { [weak self] _ in Task { @MainActor in self?.refreshSongProgress(); self?.refreshVideoProgress() } }
+        progressTimer = Timer.scheduledTimer(withTimeInterval: 5, repeats: true) { [weak self] _ in Task { @MainActor in self?.refreshSongProgress(); self?.refreshVideoProgress(); self?.refreshUpdateStatus() } }
         Task { await schedulerLoop() }
     }
 
@@ -115,6 +115,15 @@ final class Studio: ObservableObject {
     private static func durationText(_ seconds: Double) -> String {
         let value = max(0, Int(seconds))
         return String(format: "%02d:%02d", value / 60, value % 60)
+    }
+
+    private func refreshUpdateStatus() {
+        guard isUpdating else { return }
+        let logURL = FileManager.default.homeDirectoryForCurrentUser
+            .appendingPathComponent("dailySong/AutomationData/auto-publisher-update.log")
+        guard let content = try? String(contentsOf: logURL, encoding: .utf8),
+              let lastLine = content.split(separator: "\n").last else { return }
+        updateMessage = String(lastLine)
     }
 
     private func schedulerLoop() async {
