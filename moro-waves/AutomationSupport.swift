@@ -1,0 +1,219 @@
+import Foundation
+import Security
+
+@MainActor
+final class AutomationRunStore: ObservableObject {
+    @Published private(set) var lastRunAt: Date?
+    @Published private(set) var nextRunAt: Date?
+    @Published private(set) var isRunning = false
+    @Published private(set) var logText = ""
+
+    private let root = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("dailySong/AutomationData", isDirectory: true)
+    private var stateURL: URL { root.appendingPathComponent("schedule-state.json") }
+    private var logURL: URL { root.appendingPathComponent("run-history.log") }
+    private let interval: TimeInterval = 3 * 24 * 60 * 60
+
+    init() {
+        try? FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        if let data = try? Data(contentsOf: stateURL),
+           let state = try? JSONDecoder().decode(SavedState.self, from: data) {
+            lastRunAt = state.lastRunAt
+            nextRunAt = state.nextRunAt
+        }
+        logText = (try? String(contentsOf: logURL, encoding: .utf8)) ?? ""
+    }
+
+    var isDue: Bool { nextRunAt == nil || nextRunAt! <= Date() }
+
+    func begin(trigger: String) throws {
+        guard !isRunning else {
+            throw NSError(domain: "Automation", code: 1, userInfo: [NSLocalizedDescriptionKey: "이미 자동화 작업이 실행 중입니다."])
+        }
+        isRunning = true
+        let now = Date()
+        lastRunAt = now
+        // 수동/정기 실행 모두 실행 시작 시점을 기준으로 다음 3일 주기를 다시 계산합니다.
+        nextRunAt = now.addingTimeInterval(interval)
+        saveState()
+        append("[시작] 실행 유형: \(trigger)")
+        append("[일정] 다음 실행 예정: \(Self.dateText(nextRunAt!))")
+    }
+
+    func finish(success: Bool, detail: String) {
+        append(success ? "[완료] \(detail)" : "[실패] \(detail)")
+        isRunning = false
+    }
+
+    func record(_ stage: String, _ detail: String) {
+        append("[\(stage)] \(detail)")
+    }
+
+    func copyLogs() {
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(logText, forType: .string)
+    }
+
+    private func append(_ line: String) {
+        let formatter = ISO8601DateFormatter()
+        let entry = "[\(formatter.string(from: Date()))] \(line)"
+        logText += entry + "\n"
+        if logText.count > 500_000 { logText = String(logText.suffix(400_000)) }
+        try? logText.write(to: logURL, atomically: true, encoding: .utf8)
+    }
+
+    private func saveState() {
+        let state = SavedState(lastRunAt: lastRunAt, nextRunAt: nextRunAt)
+        if let data = try? JSONEncoder().encode(state) {
+            try? data.write(to: stateURL, options: .atomic)
+        }
+    }
+
+    static func dateText(_ date: Date) -> String {
+        let f = DateFormatter()
+        f.locale = Locale(identifier: "ko_KR")
+        f.timeZone = TimeZone.current
+        f.dateFormat = "yyyy-MM-dd HH:mm:ss"
+        return f.string(from: date)
+    }
+
+    private struct SavedState: Codable {
+        let lastRunAt: Date?
+        let nextRunAt: Date?
+    }
+}
+
+enum AutomaticYouTubePublisher {
+    private static let service = "com.moro.youtube-publisher"
+
+    private static func secret(_ account: String) throws -> String {
+        let query: [String: Any] = [
+            kSecClass as String: kSecClassGenericPassword,
+            kSecAttrService as String: service,
+            kSecAttrAccount as String: account,
+            kSecReturnData as String: true,
+            kSecMatchLimit as String: kSecMatchLimitOne
+        ]
+        var result: CFTypeRef?
+        let status = SecItemCopyMatching(query as CFDictionary, &result)
+        guard status == errSecSuccess, let data = result as? Data,
+              let value = String(data: data, encoding: .utf8), !value.isEmpty else {
+            throw NSError(domain: "AutoYouTube", code: Int(status), userInfo: [NSLocalizedDescriptionKey: "YouTube Publisher 키체인 항목을 찾을 수 없습니다: \(account). Publisher 앱에서 Google 계정을 먼저 연결하세요."])
+        }
+        return value
+    }
+
+    private static func form(_ values: [String: String]) -> Data {
+        let allowed = CharacterSet(charactersIn: "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~")
+        return Data(values.map { key, value in
+            "\(key)=\(value.addingPercentEncoding(withAllowedCharacters: allowed) ?? value)"
+        }.joined(separator: "&").utf8)
+    }
+
+    private static func accessToken() async throws -> String {
+        let clientID = try secret("client_id")
+        let clientSecret = try secret("client_secret")
+        let refreshToken = try secret("refresh_token")
+        var request = URLRequest(url: URL(string: "https://oauth2.googleapis.com/token")!)
+        request.httpMethod = "POST"
+        request.timeoutInterval = 30
+        request.setValue("application/x-www-form-urlencoded", forHTTPHeaderField: "Content-Type")
+        request.httpBody = form(["client_id": clientID, "client_secret": clientSecret, "refresh_token": refreshToken, "grant_type": "refresh_token"])
+        let (data, response) = try await URLSession.shared.data(for: request)
+        let status = (response as? HTTPURLResponse)?.statusCode ?? -1
+        let json = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] ?? [:]
+        guard (200...299).contains(status), let token = json["access_token"] as? String else {
+            let detail = String(data: data, encoding: .utf8) ?? "토큰 갱신 응답을 읽을 수 없습니다."
+            throw NSError(domain: "AutoYouTube", code: status, userInfo: [NSLocalizedDescriptionKey: "Google 토큰 갱신 실패 (HTTP \(status)): \(detail)"])
+        }
+        return token
+    }
+
+    private static func verifyChannel(token: String) async throws {
+        var request = URLRequest(url: URL(string: "https://www.googleapis.com/youtube/v3/channels?part=snippet&mine=true")!)
+        request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+        let (data, response) = try await URLSession.shared.data(for: request)
+        let status = (response as? HTTPURLResponse)?.statusCode ?? -1
+        guard (200...299).contains(status) else {
+            throw NSError(domain: "AutoYouTube", code: status, userInfo: [NSLocalizedDescriptionKey: "YouTube 채널 권한 확인 실패 (HTTP \(status)): \(String(data: data, encoding: .utf8) ?? "")"])
+        }
+        let json = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] ?? [:]
+        guard let items = json["items"] as? [[String: Any]], !items.isEmpty else {
+            throw NSError(domain: "AutoYouTube", code: 404, userInfo: [NSLocalizedDescriptionKey: "인증된 Google 계정에서 YouTube 채널을 찾지 못했습니다."])
+        }
+    }
+
+    static func upload(video: URL, title: String, description: String, tags: [String], thumbnail: URL?) async throws -> String {
+        let token = try await accessToken()
+        try await verifyChannel(token: token)
+        let size = (try FileManager.default.attributesOfItem(atPath: video.path)[.size] as? NSNumber)?.int64Value ?? 0
+        guard size > 0 else {
+            throw NSError(domain: "AutoYouTube", code: 1, userInfo: [NSLocalizedDescriptionKey: "업로드할 MP4 파일이 비어 있습니다."])
+        }
+        let metadata: [String: Any] = [
+            "snippet": [
+                "title": String(title.prefix(100)),
+                "description": String(description.prefix(5000)),
+                "tags": tags.map { $0.trimmingCharacters(in: CharacterSet(charactersIn: "#")) },
+                "categoryId": "10"
+            ],
+            "status": ["privacyStatus": "public"]
+        ]
+        var initRequest = URLRequest(url: URL(string: "https://www.googleapis.com/upload/youtube/v3/videos?uploadType=resumable&part=snippet,status")!)
+        initRequest.httpMethod = "POST"
+        initRequest.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+        initRequest.setValue("application/json; charset=UTF-8", forHTTPHeaderField: "Content-Type")
+        initRequest.setValue("video/mp4", forHTTPHeaderField: "X-Upload-Content-Type")
+        initRequest.setValue(String(size), forHTTPHeaderField: "X-Upload-Content-Length")
+        initRequest.httpBody = try JSONSerialization.data(withJSONObject: metadata)
+        let (sessionData, sessionResponse) = try await URLSession.shared.data(for: initRequest)
+        let sessionStatus = (sessionResponse as? HTTPURLResponse)?.statusCode ?? -1
+        guard (200...299).contains(sessionStatus),
+              let uploadURL = (sessionResponse as? HTTPURLResponse)?.value(forHTTPHeaderField: "Location").flatMap(URL.init(string:)) else {
+            throw NSError(domain: "AutoYouTube", code: sessionStatus, userInfo: [NSLocalizedDescriptionKey: "YouTube 업로드 세션 생성 실패 (HTTP \(sessionStatus)): \(String(data: sessionData, encoding: .utf8) ?? "")"])
+        }
+
+        let handle = try FileHandle(forReadingFrom: video)
+        defer { try? handle.close() }
+        let chunkSize = 8 * 1024 * 1024
+        var offset: Int64 = 0
+        while offset < size {
+            try handle.seek(toOffset: UInt64(offset))
+            let chunk = try handle.read(upToCount: Int(min(Int64(chunkSize), size - offset))) ?? Data()
+            guard !chunk.isEmpty else { break }
+            var request = URLRequest(url: uploadURL)
+            request.httpMethod = "PUT"
+            request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+            request.setValue("video/mp4", forHTTPHeaderField: "Content-Type")
+            request.setValue("bytes \(offset)-\(offset + Int64(chunk.count) - 1)/\(size)", forHTTPHeaderField: "Content-Range")
+            request.httpBody = chunk
+            let (data, response) = try await URLSession.shared.data(for: request)
+            let status = (response as? HTTPURLResponse)?.statusCode ?? -1
+            offset += Int64(chunk.count)
+            if status == 200 || status == 201 {
+                let json = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] ?? [:]
+                guard let videoID = json["id"] as? String else {
+                    throw NSError(domain: "AutoYouTube", code: 2, userInfo: [NSLocalizedDescriptionKey: "업로드 응답에서 YouTube 영상 ID를 찾지 못했습니다."])
+                }
+                if let thumbnail { try? await setThumbnail(thumbnail, videoID: videoID, token: token) }
+                return videoID
+            }
+            guard status == 308 else {
+                throw NSError(domain: "AutoYouTube", code: status, userInfo: [NSLocalizedDescriptionKey: "YouTube 영상 업로드 실패 (HTTP \(status)): \(String(data: data, encoding: .utf8) ?? "")"])
+            }
+        }
+        throw NSError(domain: "AutoYouTube", code: 3, userInfo: [NSLocalizedDescriptionKey: "YouTube 업로드가 완료되지 않았습니다."])
+    }
+
+    private static func setThumbnail(_ image: URL, videoID: String, token: String) async throws {
+        var request = URLRequest(url: URL(string: "https://www.googleapis.com/upload/youtube/v3/thumbnails/set?uploadType=media&videoId=\(videoID)")!)
+        request.httpMethod = "POST"
+        request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+        request.setValue(image.pathExtension.lowercased() == "png" ? "image/png" : "image/jpeg", forHTTPHeaderField: "Content-Type")
+        request.httpBody = try Data(contentsOf: image)
+        let (data, response) = try await URLSession.shared.data(for: request)
+        let status = (response as? HTTPURLResponse)?.statusCode ?? -1
+        guard (200...299).contains(status) else {
+            throw NSError(domain: "AutoYouTube", code: status, userInfo: [NSLocalizedDescriptionKey: "YouTube 썸네일 업로드 실패 (HTTP \(status)): \(String(data: data, encoding: .utf8) ?? "")"])
+        }
+    }
+}
