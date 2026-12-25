@@ -206,9 +206,10 @@ enum GeminiService {
         request.setValue("Bearer \(apiToken)", forHTTPHeaderField: "Authorization")
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         let styledPrompt = """
-        (prompt)
-        Art style: hand-drawn Japanese anime illustration with delicate loose ink outlines and soft watercolor washes, warm muted earthy palette of cream, beige, olive green, sepia and charcoal, subtle paper grain, gentle natural sunlight, soft shadows, nostalgic cozy slice-of-life atmosphere. Painterly and slightly imperfect, elegant and understated, low saturation. Preserve the requested scene and subject; use this as the visual style only, do not automatically add a person or character.
-        Wide 16:9 landscape composition with uncluttered negative space for a title overlay. No text, lettering, logo, signature or watermark.
+        Scene brief: \(prompt)
+        Art direction: richly detailed hand-painted Japanese animation background, delicate expressive ink and pencil linework, layered transparent watercolor and gouache textures, visible soft paper grain, subtle brush edges and natural imperfections. Warm cinematic late-afternoon light, gentle amber highlights, muted olive greens, warm cream, honey beige, chestnut brown and soft sepia; nuanced shadows and atmospheric depth. Refined, nostalgic, intimate slice-of-life mood, like a beautifully painted animation film background.
+        Composition: edge-to-edge 16:9 landscape illustration. Make the environment fill the entire canvas from top to bottom with a complete, believable scene; use a balanced mix of foreground, middle ground and background details. Avoid huge empty blank sky or empty cream-colored areas, avoid a hard horizontal split, and avoid placing all visual details only in the lower half. Keep the main subject and important scene details in the central 70 percent. Leave only modest, naturally integrated lower-left negative space for later title typography.
+        The image itself must contain absolutely no text, letters, typography, logo, waveform, equalizer, audio bars, signature or watermark.
         """ 
         request.httpBody = try JSONSerialization.data(withJSONObject: [
             "prompt": styledPrompt,
@@ -232,11 +233,11 @@ enum GeminiService {
 
     static func generateImage(prompt: String, key: String, destination: URL) async throws {
         let fullPrompt = """
-        Create a 16:9 landscape background image for a MORO WAVES Soul, Jazz, Lo-fi Hop and Groove Pop YouTube playlist.
-        Visual direction and scene: \(prompt)
-        Art style: hand-drawn Japanese anime illustration with delicate loose ink outlines and soft watercolor washes, warm muted earthy palette of cream, beige, olive green, sepia and charcoal, subtle paper grain, gentle natural sunlight, soft shadows, nostalgic cozy slice-of-life atmosphere. Painterly and slightly imperfect, elegant and understated, low saturation. Preserve the requested scene and subject; use this as the visual style only, do not automatically add a person or character.
-        Composition: wide 16:9 landscape, visually rich but uncluttered, strong focal point, balanced negative space for a title overlay.
-        Do not render any text, letters, typography, logo, signature, or watermark. Return an image.
+        Create a richly detailed 16:9 landscape background image for a MORO WAVES Soul, Jazz, Lo-fi Hop and Groove Pop YouTube playlist.
+        Scene brief: \(prompt)
+        Art direction: hand-painted Japanese animation background with delicate expressive ink and pencil linework, layered transparent watercolor and gouache textures, visible soft paper grain, subtle brush edges and natural imperfections. Warm cinematic late-afternoon light, gentle amber highlights, muted olive greens, warm cream, honey beige, chestnut brown and soft sepia; nuanced shadows and atmospheric depth. Refined, nostalgic, intimate slice-of-life mood, like a beautifully painted animation film background.
+        Composition: edge-to-edge 16:9 landscape illustration. Fill the entire canvas from top to bottom with a complete, believable scene and layered foreground, middle ground and background. Avoid huge empty blank sky or empty cream-colored areas, avoid a hard horizontal split, and avoid placing all visual details only in the lower half. Keep important scene details in the central 70 percent; leave only modest, naturally integrated lower-left negative space for later title typography.
+        The image itself must contain absolutely no text, letters, typography, logo, waveform, equalizer, audio bars, signature or watermark. Return only the image.
         """
         let payload: [String: Any] = [
             "contents": [["role": "user", "parts": [["text": fullPrompt]]]],
