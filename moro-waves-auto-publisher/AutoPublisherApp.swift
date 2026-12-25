@@ -15,7 +15,7 @@ struct Track: Identifiable, Hashable, Sendable {
 
 @MainActor
 final class Studio: ObservableObject {
-    @Published var automation = AutomationRunStore()
+    @Published var automation = AutomationRunStore.shared
     @Published var tracks: [Track] = []
     @Published var audioAddRevision = 0
     @Published var background: URL?
