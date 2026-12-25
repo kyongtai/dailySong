@@ -205,17 +205,17 @@ enum OAuthLoopback {
                 connection.start(queue: .main)
                 connection.receive(minimumIncompleteLength: 1, maximumLength: 16384) { data, _, _, _ in
                     guard let data, let request = String(data:data,encoding:.utf8),
-                          let first = request.components(separatedBy:"\\r\\n").first,
+                          let first = request.components(separatedBy:"\r\n").first,
                           let path = first.split(separator:" ").dropFirst().first,
                           let components = URLComponents(string:"http://localhost\(path)"),
                           let returnedState = components.queryItems?.first(where:{$0.name=="state"})?.value,
                           returnedState == state else {
-                        let body = "HTTP/1.1 400 Bad Request\\r\\nContent-Length: 23\\r\\nConnection: close\\r\\n\\r\\nAuthentication failed."
+                        let body = "HTTP/1.1 400 Bad Request\r\nContent-Length: 23\r\nConnection: close\r\n\r\nAuthentication failed."
                         connection.send(content:Data(body.utf8),completion:.contentProcessed({_ in}))
                         return
                     }
                     if let error = components.queryItems?.first(where:{$0.name=="error"})?.value {
-                        let body = "HTTP/1.1 200 OK\\r\\nContent-Length: 44\\r\\nConnection: close\\r\\n\\r\\nGoogle authorization was not completed."
+                        let body = "HTTP/1.1 200 OK\r\nContent-Length: 44\r\nConnection: close\r\n\r\nGoogle authorization was not completed."
                         connection.send(content:Data(body.utf8),completion:.contentProcessed({_ in}))
                         guard !completed else { return }; completed = true; listener.cancel()
                         continuation.resume(throwing:NSError(domain:"OAuth",code:5,userInfo:[NSLocalizedDescriptionKey:error]))
@@ -223,7 +223,7 @@ enum OAuthLoopback {
                     }
                     guard let code = components.queryItems?.first(where:{$0.name=="code"})?.value else { return }
                     let html = "<html><body>Google authorization complete. You can close this tab.</body></html>"
-                    let response = "HTTP/1.1 200 OK\\r\\nContent-Type: text/html; charset=utf-8\\r\\nContent-Length: \(html.utf8.count)\\r\\nConnection: close\\r\\n\\r\\n\(html)"
+                    let response = "HTTP/1.1 200 OK\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: \(html.utf8.count)\r\nConnection: close\r\n\r\n\(html)"
                     connection.send(content:Data(response.utf8),completion:.contentProcessed({_ in}))
                     guard !completed else { return }; completed = true; listener.cancel()
                     Task {
