@@ -108,7 +108,7 @@ final class Studio: ObservableObject {
 
             let selectedURLs = Array(candidates.shuffled().prefix(10))
             tracks = selectedURLs.map { Track(url: $0, originalURL: $0) }
-            automation.record("음원 선정", selectedURLs.map(\.lastPathComponent).joined(separator: " | "))
+            automation.record("음원 선정", "미사용 음원 10곡 무작위 선정 완료")
             let key = apiKey.trimmingCharacters(in: .whitespacesAndNewlines)
             guard !key.isEmpty else {
                 throw NSError(domain: "Automation", code: 10, userInfo: [NSLocalizedDescriptionKey: "Gemini API 키가 없습니다. Playlist Studio에서 키를 저장하세요."])
@@ -116,7 +116,7 @@ final class Studio: ObservableObject {
 
             var analyses: [String] = []
             for (index, url) in selectedURLs.enumerated() {
-                status = "자동 분석 중 \(index + 1)/10: \(url.lastPathComponent)"
+                status = "자동 분석 중 \(index + 1)/10"
                 automation.record("트랙 분석", "\(index + 1)/10 \(url.lastPathComponent)")
                 let result = try await GeminiService.analyzeAudio(url: url, key: key)
                 tracks[index].analysis = result
