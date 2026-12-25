@@ -12,7 +12,18 @@ fi
 
 find_identity() {
   /usr/bin/security find-identity -v -p codesigning "$KEYCHAIN" 2>/dev/null \
-    | /usr/bin/awk -F '"' -v name="$IDENTITY_NAME" '$2 == name { n=split($1, parts, /[[:space:]]+/); print parts[n]; exit }'
+    | /usr/bin/awk -F '"' -v name="$IDENTITY_NAME" '
+        $2 == name {
+          line = $1
+          sub(/^[[:space:]]*/, "", line)
+          sub(/^[0-9]+\)[[:space:]]*/, "", line)
+          split(line, parts, /[[:space:]]+/)
+          if (parts[1] ~ /^[[:xdigit:]]+$/) {
+            print parts[1]
+            exit
+          }
+        }
+      '
 }
 
 IDENTITY="$(find_identity)"
