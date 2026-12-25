@@ -790,7 +790,7 @@ struct ContentView: View {
                                 }
                             }
                             .onMove { studio.tracks.move(fromOffsets: $0, toOffset: $1) }
-                            .disabled(studio.isAnalyzing)
+                            .disabled(studio.isAnalyzing || automation.isRunning)
                         }
                     }
                     .frame(height: 170)
