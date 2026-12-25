@@ -48,6 +48,7 @@ struct PublishProject: Identifiable {
     private let keychainService = "com.moro.youtube-publisher"
 
     var selected: PublishProject? { projects.first { $0.id == selectedID } }
+    var hasOAuthConfiguration: Bool { !clientID.isEmpty && !clientSecret.isEmpty }
 
     init() {
         loadTokens()
@@ -406,8 +407,16 @@ struct PublisherView: View {
                 }
                 Spacer()
                 Button("업데이트") { model.updateClient() }.disabled(model.busy)
-                Button("OAuth JSON 불러오기") { importerMode="oauth"; showOAuthPicker=true; showVideoPicker=false }
-                Button(model.connected ? "Google 계정 변경" : "Google 계정 연결") { model.connectGoogle() }.disabled(model.busy)
+                if !model.hasOAuthConfiguration {
+                    Button("OAuth JSON 불러오기") { importerMode="oauth"; showOAuthPicker=true; showVideoPicker=false }
+                }
+                if !model.connected {
+                    Button("Google 계정 연결") { model.connectGoogle() }
+                        .disabled(model.busy || !model.hasOAuthConfiguration)
+                } else {
+                    Label("Google 계정 연결됨", systemImage:"checkmark.circle.fill")
+                        .foregroundStyle(.secondary)
+                }
             }
             Divider()
             HStack {
