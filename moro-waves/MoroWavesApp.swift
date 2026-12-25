@@ -4,7 +4,7 @@ import UniformTypeIdentifiers
 import Security
 import AVFoundation
 
-struct Track: Identifiable, Hashable {
+struct Track: Identifiable, Hashable, Sendable {
     let id = UUID()
     var url: URL
     var originalURL: URL? = nil
@@ -71,6 +71,13 @@ final class Studio: ObservableObject {
                !pendingPath.isEmpty, FileManager.default.fileExists(atPath: pendingPath) {
                 let video = URL(fileURLWithPath: pendingPath)
                 let project = video.deletingLastPathComponent().deletingLastPathComponent()
+                let usedSources = project.appendingPathComponent("used-source-paths.txt")
+                if !FileManager.default.fileExists(atPath: usedSources.path),
+                   let reportData = try? Data(contentsOf: project.appendingPathComponent("track-analyses.json")),
+                   let reports = try? JSONSerialization.jsonObject(with: reportData) as? [[String: Any]] {
+                    let paths = reports.compactMap { $0["source_path"] as? String }
+                    try? paths.joined(separator: "\n").write(to: usedSources, atomically: true, encoding: .utf8)
+                }
                 automation.record("업로드 재시도", "이전 영상 업로드 재시도: \(video.lastPathComponent)")
                 try await uploadAutomationProject(video: video, project: project)
                 try? FileManager.default.removeItem(at: pendingURL)
@@ -216,7 +223,7 @@ final class Studio: ObservableObject {
             try fm.copyItem(at: background, to: bgCopy)
             try savedMetadata.write(to: project.appendingPathComponent("playlist-metadata.json"), atomically: true, encoding: .utf8)
             let reports = selected.enumerated().map { index, track in
-                ["track_number": index + 1, "filename": track.url.lastPathComponent, "analysis": track.analysis ?? "미분석"] as [String: Any]
+                ["track_number": index + 1, "filename": track.url.lastPathComponent, "source_path": track.originalURL?.standardizedFileURL.path ?? track.url.standardizedFileURL.path, "analysis": track.analysis ?? "미분석"] as [String: Any]
             }
             let reportData = try JSONSerialization.data(withJSONObject: reports, options: [.prettyPrinted, .sortedKeys])
             try reportData.write(to: project.appendingPathComponent("track-analyses.json"), options: .atomic)
@@ -243,6 +250,9 @@ final class Studio: ObservableObject {
             try run(["-loglevel","error","-y","-f","concat","-safe","0","-i",list.path,"-vn","-c:a","aac","-b:a","192k",joined.path])
             try run(["-loglevel","error","-y","-loop","1","-framerate","30","-i",bgCopy.path,"-i",joined.path,"-filter_complex","[0:v]scale=1920:1080:force_original_aspect_ratio=decrease,pad=1920:1080:(ow-iw)/2:(oh-ih)/2[bg];[1:a]showfreqs=s=24x35:mode=bar:ascale=log:fscale=log:win_size=2048:colors=0xD8B77A:rate=30,scale=408x35:flags=neighbor,drawgrid=w=17:h=1000:t=5:c=black@1,format=rgba,colorkey=black:0.08:0.0[eq];[bg][eq]overlay=(W-w)/2:980:shortest=1[v]","-map","[v]","-map","1:a","-c:v","libx264","-tune","stillimage","-pix_fmt","yuv420p","-r","30","-c:a","aac","-b:a","192k","-shortest","-movflags","+faststart",video.path])
             let usedPaths = selected.compactMap { $0.originalURL?.standardizedFileURL.path }
+            let pendingURL = fm.homeDirectoryForCurrentUser.appendingPathComponent("dailySong/AutomationData/pending-upload.txt")
+            try fm.createDirectory(at: pendingURL.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try video.path.write(to: pendingURL, atomically: true, encoding: .utf8)
             try usedPaths.joined(separator: "\n").write(to: project.appendingPathComponent("used-source-paths.txt"), atomically: true, encoding: .utf8)
             var failures: [String] = []
             for track in selected {
