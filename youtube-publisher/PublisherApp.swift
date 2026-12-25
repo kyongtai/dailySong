@@ -135,7 +135,6 @@ struct PublishProject: Identifiable {
     }
 
     private func validAccessToken() async throws -> String {
-        if !accessToken.isEmpty { return accessToken }
         guard !refreshToken.isEmpty else { throw NSError(domain:"Publisher", code:2, userInfo:[NSLocalizedDescriptionKey:"Google 계정 연결이 필요합니다."]) }
         var request = URLRequest(url: URL(string:"https://oauth2.googleapis.com/token")!)
         request.httpMethod = "POST"
