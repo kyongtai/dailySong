@@ -402,11 +402,12 @@ struct PublisherView: View {
         }
         .padding(20).frame(minWidth:760,minHeight:720)
         .onChange(of:model.selectedID) { _ in
-            if let item=model.selected { editedTitle=item.title; editedDescription=item.description }\n        }\n        .fileImporter(isPresented:$showOAuthPicker,allowedContentTypes:[.json]) { result in
+            if let item=model.selected { editedTitle=item.title; editedDescription=item.description }
+        }\n        .fileImporter(isPresented:$showOAuthPicker,allowedContentTypes:[.json]) { result in
             if case .success(let url)=result { model.importOAuthJSON(url) }
         }
         .fileImporter(isPresented:$showVideoPicker,allowedContentTypes:[.movie,.mpeg4Movie]) { result in
-            if case .success(let url)=result { model.status="직접 선택한 영상: \(url.lastPathComponent). 현재 버전은 프로젝트 메타데이터 자동 연결을 우선 지원합니다." }
+            if case .success(let url)=result { model.importManualVideo(url) }
         }
     }
 }
