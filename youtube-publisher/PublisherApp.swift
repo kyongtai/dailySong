@@ -382,6 +382,7 @@ struct PublisherView: View {
     @StateObject private var model=Publisher()
     @State private var showOAuthPicker=false
     @State private var showVideoPicker=false
+    @State private var importerMode="video"
     @State private var editedTitle=""
     @State private var editedDescription=""
     @State private var privacy="private"
@@ -394,7 +395,7 @@ struct PublisherView: View {
                 }
                 Spacer()
                 Button("업데이트") { model.updateClient() }.disabled(model.busy)
-                Button("OAuth JSON 불러오기") { showOAuthPicker=true; showVideoPicker=false }
+                Button("OAuth JSON 불러오기") { importerMode="oauth"; showOAuthPicker=true; showVideoPicker=false }
                 Button(model.connected ? "Google 연결됨" : "Google 계정 연결") { model.connectGoogle() }.disabled(model.busy)
             }
             Divider()
@@ -402,7 +403,7 @@ struct PublisherView: View {
                 Text("완성 프로젝트").font(.headline)
                 Spacer()
                 Button("새로고침") { model.scanProjects() }
-                Button("MP4 직접 선택") { showVideoPicker=true; showOAuthPicker=false }
+                Button("MP4 직접 선택") { importerMode="video"; showVideoPicker=true; showOAuthPicker=false }
             }
             List(selection:$model.selectedID) {
                 ForEach(model.projects) { item in
@@ -462,13 +463,14 @@ struct PublisherView: View {
             ),
             allowedContentTypes: [.data]
         ) { result in
-            let wasOAuthPicker = showOAuthPicker
+            // Keep the initiating mode: fileImporter may close its binding before this callback.
+            let selectedMode = importerMode
             showOAuthPicker = false
             showVideoPicker = false
             switch result {
             case .success(let url):
                 let ext = url.pathExtension.lowercased()
-                if wasOAuthPicker {
+                if selectedMode == "oauth" {
                     guard ext == "json" else {
                         model.status = "선택한 파일이 JSON 파일이 아닙니다. 파일 확장자를 확인하세요."
                         model.record("OAuth 파일 형식 불일치: 확장자 .\(ext)")
