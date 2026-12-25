@@ -38,9 +38,3 @@ xattr -cr "$APP" 2>/dev/null || true
 echo "설치 및 검증 완료: $APP"
 echo "실행: open \"$APP\""
 
-# Auto Publisher가 이미 설치되어 있으면 함께 최신 코드로 갱신합니다.
-AUTO_PUBLISHER_APP="$HOME/Applications/MORO WAVES Auto Publisher.app"
-if [[ -d "$AUTO_PUBLISHER_APP" ]]; then
-  echo "설치된 MORO WAVES Auto Publisher도 업데이트합니다..."
-  bash "$ROOT/macos/install_moro_waves_auto_publisher.sh"
-fi
