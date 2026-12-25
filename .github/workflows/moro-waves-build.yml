@@ -3,9 +3,6 @@ name: MORO WAVES macOS build
 on:
   push:
     branches: [main]
-    paths:
-      - "moro-waves/**"
-      - "macos/install_moro_waves_client.sh"
   workflow_dispatch:
 
 jobs:
