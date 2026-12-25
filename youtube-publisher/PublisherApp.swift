@@ -82,30 +82,30 @@ struct PublishProject: Identifiable {
         guard !busy else { return }
         let root = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("dailySong", isDirectory: true)
         let script = root.appendingPathComponent("macos/update_youtube_publisher_client.sh")
+        let logFolder = root.appendingPathComponent("logs", isDirectory: true)
+        let logURL = logFolder.appendingPathComponent("youtube-publisher-update.log")
         guard FileManager.default.fileExists(atPath: script.path) else {
-            status = "업데이트 스크립트를 찾을 수 없습니다: \(script.path)"
+            status = "업데이트 스크립트를 찾을 수 없습니다: \\(script.path)"
             return
         }
-        busy = true
-        status = "업데이트 확인 및 설치 중..."
-        let process = Process()
-        process.executableURL = URL(fileURLWithPath: "/bin/bash")
-        process.arguments = [script.path]
-        process.currentDirectoryURL = root
-        process.standardOutput = FileHandle.nullDevice
-        process.standardError = FileHandle.nullDevice
-        process.terminationHandler = { [weak self] task in
-            Task { @MainActor in
-                self?.busy = false
-                self?.status = task.terminationStatus == 0
-                    ? "업데이트 및 재설치가 완료되었습니다."
-                    : "업데이트에 실패했습니다. 터미널에서 업데이트 스크립트를 실행해 로그를 확인하세요."
-            }
-        }
-        do { try process.run() }
-        catch {
-            busy = false
-            status = "업데이트 실행 실패: \(error.localizedDescription)"
+        do {
+            try FileManager.default.createDirectory(at: logFolder, withIntermediateDirectories: true)
+            FileManager.default.createFile(atPath: logURL.path, contents: nil)
+            let logHandle = try FileHandle(forWritingTo: logURL)
+            try logHandle.seekToEnd()
+            let process = Process()
+            process.executableURL = URL(fileURLWithPath: "/usr/bin/nohup")
+            process.arguments = ["/bin/bash", script.path]
+            process.currentDirectoryURL = root
+            process.standardOutput = logHandle
+            process.standardError = logHandle
+            try process.run()
+            try? logHandle.close()
+            status = "업데이트를 시작했습니다. 앱이 종료된 뒤 최신 버전으로 다시 실행됩니다. 로그: \\(logURL.path)"
+            record("업데이트 프로세스를 앱과 분리해 실행했습니다.")
+        } catch {
+            status = "업데이트 실행 실패: \\(error.localizedDescription)"
+            record("업데이트 실행 실패: \\(error.localizedDescription)")
         }
     }
 
