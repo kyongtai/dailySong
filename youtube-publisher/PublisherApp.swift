@@ -28,6 +28,7 @@ struct PublishProject: Identifiable {
     @Published var progress = 0.0
     @Published var publishAt = ""
     @Published var busy = false
+    @Published var startupChecking = true
     @Published var log = ""
     @Published var diagnostics = ""
 
@@ -86,7 +87,7 @@ struct PublishProject: Identifiable {
         let logFolder = root.appendingPathComponent("logs", isDirectory: true)
         let logURL = logFolder.appendingPathComponent("youtube-publisher-update.log")
         guard FileManager.default.fileExists(atPath: script.path) else {
-            status = "업데이트 스크립트를 찾을 수 없습니다: \\(script.path)"
+            status = "업데이트 스크립트를 찾을 수 없습니다: \(script.path)"
             return false
         }
         do {
@@ -104,12 +105,12 @@ struct PublishProject: Identifiable {
             process.standardError = logHandle
             try process.run()
             try? logHandle.close()
-            status = "업데이트를 시작했습니다. 최신 버전 설치 후 앱이 다시 실행됩니다. 로그: \\(logURL.path)"
+            status = "업데이트를 시작했습니다. 최신 버전 설치 후 앱이 다시 실행됩니다. 로그: \(logURL.path)"
             record("업데이트 프로세스를 앱과 분리해 실행했습니다.")
             return true
         } catch {
-            status = "업데이트 실행 실패: \\(error.localizedDescription)"
-            record("업데이트 실행 실패: \\(error.localizedDescription)")
+            status = "업데이트 실행 실패: \(error.localizedDescription)"
+            record("업데이트 실행 실패: \(error.localizedDescription)")
             return false
         }
     }
@@ -124,6 +125,7 @@ struct PublishProject: Identifiable {
         let root = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("dailySong", isDirectory: true)
         guard FileManager.default.fileExists(atPath: root.appendingPathComponent(".git").path) else {
             status = "로컬 저장소를 찾지 못했습니다. 기존 버전으로 실행합니다."
+            startupChecking = false
             return
         }
         let fetch = Process()
@@ -138,13 +140,15 @@ struct PublishProject: Identifiable {
             guard fetch.terminationStatus == 0 else {
                 let data = fetchError.fileHandleForReading.readDataToEndOfFile()
                 let detail = String(data: data, encoding: .utf8) ?? "GitHub 연결 실패"
-                status = "업데이트 확인 실패. 현재 설치된 버전으로 실행합니다. \\(detail.trimmingCharacters(in: .whitespacesAndNewlines))"
+                status = "업데이트 확인 실패. 현재 설치된 버전으로 실행합니다. \(detail.trimmingCharacters(in: .whitespacesAndNewlines))"
                 record(status)
+                startupChecking = false
                 return
             }
         } catch {
-            status = "업데이트 확인을 실행하지 못했습니다: \\(error.localizedDescription)"
+            status = "업데이트 확인을 실행하지 못했습니다: \(error.localizedDescription)"
             record(status)
+            startupChecking = false
             return
         }
 
@@ -164,23 +168,26 @@ struct PublishProject: Identifiable {
                 .compactMap { Int($0) } ?? []
             guard compare.terminationStatus == 0, counts.count == 2 else {
                 status = "업데이트 버전을 비교하지 못했습니다. 현재 버전으로 실행합니다."
+                startupChecking = false
                 return
             }
             let remoteCommits = counts[1]
             if remoteCommits > 0 {
                 status = "새 버전이 확인되어 자동 업데이트합니다..."
                 busy = true
-                guard launchUpdater() else { busy = false; return }
+                guard launchUpdater() else { busy = false; startupChecking = false; return }
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) {
                     NSApp.terminate(nil)
                 }
             } else {
                 status = "최신 버전입니다."
                 record("시작 시 업데이트 확인 완료: 최신 버전")
+                startupChecking = false
             }
         } catch {
-            status = "업데이트 버전 비교 실패: \\(error.localizedDescription)"
+            status = "업데이트 버전 비교 실패: \(error.localizedDescription)"
             record(status)
+            startupChecking = false
         }
     }
 
@@ -676,6 +683,7 @@ struct PublisherView: View {
             }
         }
         .disabled(model.busy && model.status.contains("자동 업데이트"))
+        .disabled(model.startupChecking || (model.busy && model.status.contains("자동 업데이트")))
         .padding(20).frame(minWidth:760,minHeight:720,alignment:.topLeading)
         .onChange(of:model.selectedID) { _ in
             if let item=model.selected { editedTitle=item.title; editedDescription=item.description }
