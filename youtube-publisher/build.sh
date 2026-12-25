@@ -17,6 +17,7 @@ if [[ -f "$ROOT/AppIcon.png" ]]; then
     double=$((size * 2))
     sips -z "$double" "$double" "$ROOT/AppIcon.png" --out "$ICONSET/icon_${size}x${size}@2x.png" >/dev/null
   done
+  mkdir -p "$APP/Contents/Resources"
   iconutil -c icns "$ICONSET" -o "$APP/Contents/Resources/AppIcon.icns"
   /usr/libexec/PlistBuddy -c "Set :CFBundleIconFile AppIcon" "$APP/Contents/Info.plist" 2>/dev/null || /usr/libexec/PlistBuddy -c "Add :CFBundleIconFile string AppIcon" "$APP/Contents/Info.plist"
 fi
