@@ -936,6 +936,7 @@ final class Studio: ObservableObject {
 }
 
 struct ContentView: View {
+    @Environment(\.openWindow) private var openWindow
     @StateObject private var studio: Studio
     @ObservedObject private var automation: AutomationRunStore
 
@@ -947,21 +948,16 @@ struct ContentView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
-            if studio.isUpdating {
-                VStack(alignment: .leading, spacing: 10) {
-                    HStack(spacing: 10) { ProgressView().controlSize(.regular); Text("MORO WAVES Auto Publisher 업데이트 중").font(.headline) }
-                    Text(studio.updateMessage).font(.callout).foregroundStyle(.secondary).lineLimit(2)
-                    ProgressView().progressViewStyle(.linear)
-                    Text("업데이트가 끝나면 새 버전이 자동으로 실행됩니다.").font(.caption).foregroundStyle(.secondary)
-                }.padding(14).frame(maxWidth: .infinity, alignment: .leading).background(.quaternary.opacity(0.5), in: RoundedRectangle(cornerRadius: 10))
-            }
             HStack(alignment: .center) {
                 VStack(alignment: .leading, spacing: 4) {
                     Text("MORO WAVES").font(.system(size: 25, weight: .bold, design: .rounded))
                     Text("AUTO PUBLISHER").font(.caption).tracking(3).foregroundStyle(.secondary)
                 }
                 Spacer()
-                Button("업데이트") { studio.updateApp() }.disabled(automation.isRunning || automation.needsRecovery || studio.isUpdating)
+                Button("업데이트") {
+                    openWindow(id: "update-progress")
+                    studio.updateApp()
+                }.disabled(automation.isRunning || automation.needsRecovery || studio.isUpdating)
             }
 
             GroupBox("자동 플레이리스트") {
@@ -1037,7 +1033,7 @@ struct ContentView: View {
                             .textSelection(.enabled)
                             .frame(maxWidth: .infinity, alignment: .leading)
                     }
-                    .frame(minHeight: 260, maxHeight: .infinity)
+                    .frame(height: 90)
                     .overlay(RoundedRectangle(cornerRadius: 6).stroke(Color.secondary.opacity(0.2)))
                     HStack {
                         Text("~/dailySong/AutomationData/run-history.log")
@@ -1052,11 +1048,46 @@ struct ContentView: View {
             }
         }
         .padding(18)
-        .frame(minWidth: 620, idealWidth: 760, minHeight: 700, idealHeight: 820)
+        .frame(minWidth: 620, idealWidth: 760, minHeight: 600, idealHeight: 700)
+    }
+}
+
+struct UpdateProgressView: View {
+    @ObservedObject private var studio = Studio.shared
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            HStack(spacing: 10) {
+                if studio.isUpdating { ProgressView().controlSize(.regular) }
+                else { Image(systemName: studio.updateMessage.contains("완료") ? "checkmark.circle.fill" : "exclamationmark.triangle.fill") }
+                Text("MORO WAVES Auto Publisher 업데이트").font(.headline)
+            }
+            Text(studio.updateMessage)
+                .font(.callout)
+                .foregroundStyle(.secondary)
+                .lineLimit(3)
+            ProgressView()
+                .progressViewStyle(.linear)
+                .opacity(studio.isUpdating ? 1 : 0)
+            Text("업데이트가 끝나면 새 버전이 자동으로 실행됩니다.")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+        }
+        .padding(22)
+        .frame(width: 440, height: 150)
     }
 }
 
 @main
 struct MoroWavesAutoPublisherApp: App {
-    var body: some Scene { WindowGroup { ContentView() }.defaultSize(width: 760, height: 820).windowStyle(.titleBar) }
+    var body: some Scene {
+        WindowGroup { ContentView() }
+            .defaultSize(width: 760, height: 700)
+            .windowStyle(.titleBar)
+        Window("업데이트 진행", id: "update-progress") {
+            UpdateProgressView()
+        }
+        .defaultSize(width: 440, height: 150)
+        .windowResizability(.contentSize)
+    }
 }
