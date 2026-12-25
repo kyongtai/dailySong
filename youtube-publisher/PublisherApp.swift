@@ -1,0 +1,365 @@
+import SwiftUI
+import AppKit
+import UniformTypeIdentifiers
+import Network
+import Security
+import CryptoKit
+
+struct PublishProject: Identifiable {
+    let id = UUID()
+    let folder: URL
+    let video: URL
+    let metadata: URL
+    let thumbnail: URL?
+    var title: String
+    var description: String
+    var tags: [String]
+}
+
+@MainActor final class Publisher: ObservableObject {
+    @Published var projects: [PublishProject] = []
+    @Published var selectedID: UUID?
+    @Published var status = "완성된 Playlist Studio 프로젝트를 검색합니다."
+    @Published var connected = false
+    @Published var privacy = "private"
+    @Published var publishAt = ""
+    @Published var progress = 0.0
+    @Published var busy = false
+    @Published var log = ""
+    private var clientID = ""
+    private var accessToken = ""
+    private var refreshToken = ""
+    private let scope = "https://www.googleapis.com/auth/youtube.upload"
+    private let keychainService = "com.moro.youtube-publisher"
+
+    var selected: PublishProject? { projects.first { $0.id == selectedID } }
+
+    init() {
+        loadTokens()
+        scanProjects()
+    }
+
+    func scanProjects() {
+        let base = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("dailySong/PlaylistStudioData")
+        var found: [PublishProject] = []
+        guard let folders = try? FileManager.default.contentsOfDirectory(at: base, includingPropertiesForKeys: [.isDirectoryKey], options: [.skipsHiddenFiles]) else {
+            projects = []; status = "프로젝트 폴더를 찾을 수 없습니다: \(base.path)"; return
+        }
+        for folder in folders {
+            let metadataURL = folder.appendingPathComponent("playlist-metadata.json")
+            let output = folder.appendingPathComponent("output")
+            guard let files = try? FileManager.default.contentsOfDirectory(at: output, includingPropertiesForKeys: nil),
+                  let video = files.first(where: { $0.pathExtension.lowercased() == "mp4" }),
+                  let data = try? Data(contentsOf: metadataURL),
+                  let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { continue }
+            let title = (json["playlist_title"] as? String) ?? video.deletingPathExtension().lastPathComponent
+            let desc = json["description"] as? String ?? ""
+            let tags = json["hashtags"] as? [String] ?? []
+            let thumb = (try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil))?.first(where: { ["jpg","jpeg","png"].contains($0.pathExtension.lowercased()) })
+            found.append(PublishProject(folder: folder, video: video, metadata: metadataURL, thumbnail: thumb, title: title, description: desc, tags: tags))
+        }
+        projects = found.sorted { $0.folder.lastPathComponent > $1.folder.lastPathComponent }
+        if selectedID == nil { selectedID = projects.first?.id }
+        status = "\(projects.count)개 완성 프로젝트를 찾았습니다."
+    }
+
+    func importOAuthJSON(_ url: URL) {
+        let access = url.startAccessingSecurityScopedResource()
+        defer { if access { url.stopAccessingSecurityScopedResource() } }
+        do {
+            let data = try Data(contentsOf: url)
+            let root = try JSONSerialization.jsonObject(with: data) as? [String: Any] ?? [:]
+            let config = (root["installed"] as? [String: Any]) ?? (root["web"] as? [String: Any]) ?? root
+            guard let id = config["client_id"] as? String, id.contains(".apps.googleusercontent.com") else {
+                throw NSError(domain: "Publisher", code: 1, userInfo: [NSLocalizedDescriptionKey: "OAuth JSON에서 client_id를 찾지 못했습니다. 데스크톱 앱용 JSON인지 확인하세요."])
+            }
+            clientID = id
+            saveSecret(id, account: "client_id")
+            status = "OAuth 클라이언트 등록 완료. Google 계정을 연결하세요."
+        } catch { status = "OAuth 파일 읽기 실패: \(error.localizedDescription)" }
+    }
+
+    func connectGoogle() {
+        if clientID.isEmpty { clientID = readSecret(account: "client_id") ?? "" }
+        guard !clientID.isEmpty else { status = "먼저 OAuth JSON 파일을 불러오세요."; return }
+        busy = true
+        status = "Google 인증 페이지를 여는 중..."
+        Task {
+            do {
+                let tokens = try await OAuthLoopback.authorize(clientID: clientID, scope: scope)
+                accessToken = tokens.access
+                refreshToken = tokens.refresh
+                saveSecret(tokens.refresh, account: "refresh_token")
+                connected = true
+                status = "Google 계정 연결 완료."
+            } catch { status = "Google 인증 실패: \(error.localizedDescription)" }
+            busy = false
+        }
+    }
+
+    func uploadSelected() {
+        guard let project = selected else { status = "업로드할 프로젝트를 선택하세요."; return }
+        guard connected || !refreshToken.isEmpty else { status = "먼저 Google 계정을 연결하세요."; return }
+        guard !busy else { return }
+        let title = project.title.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !title.isEmpty else { status = "영상 제목을 입력하세요."; return }
+        busy = true; progress = 0; status = "YouTube 업로드 준비 중..."
+        Task {
+            do {
+                let token = try await validAccessToken()
+                let videoID = try await YouTubeUploader.upload(project: project, token: token, title: title, description: project.description, tags: project.tags, privacy: privacy, publishAt: publishAt, progress: { value in
+                    Task { @MainActor in self.progress = value }
+                })
+                if let thumb = project.thumbnail { try? await YouTubeUploader.setThumbnail(thumb, videoID: videoID, token: token) }
+                status = "업로드 완료: https://www.youtube.com/watch?v=\(videoID)"
+                log += "\n\(Date()) · \(title) · https://youtu.be/\(videoID)"
+            } catch { status = "업로드 실패: \(error.localizedDescription)" }
+            busy = false
+        }
+    }
+
+    private func validAccessToken() async throws -> String {
+        if !accessToken.isEmpty { return accessToken }
+        guard !refreshToken.isEmpty else { throw NSError(domain:"Publisher", code:2, userInfo:[NSLocalizedDescriptionKey:"Google 계정 연결이 필요합니다."]) }
+        var request = URLRequest(url: URL(string:"https://oauth2.googleapis.com/token")!)
+        request.httpMethod = "POST"
+        request.setValue("application/x-www-form-urlencoded", forHTTPHeaderField:"Content-Type")
+        request.httpBody = form(["client_id": clientID, "refresh_token": refreshToken, "grant_type":"refresh_token"])
+        let (data, _) = try await URLSession.shared.data(for: request)
+        let json = try JSONSerialization.jsonObject(with:data) as? [String:Any] ?? [:]
+        guard let token = json["access_token"] as? String else { throw NSError(domain:"Publisher", code:3, userInfo:[NSLocalizedDescriptionKey:String(data:data,encoding:.utf8) ?? "토큰 갱신 실패"]) }
+        accessToken = token
+        return token
+    }
+
+    private func form(_ values: [String:String]) -> Data {
+        let text = values.map { key, value in "\(key)=\(value.addingPercentEncoding(withAllowedCharacters: .urlQueryValueAllowed) ?? value)" }.joined(separator:"&")
+        return Data(text.utf8)
+    }
+    private func saveSecret(_ value: String, account: String) {
+        let data = Data(value.utf8)
+        let query: [String:Any] = [kSecClass as String:kSecClassGenericPassword, kSecAttrService as String:keychainService, kSecAttrAccount as String:account]
+        SecItemDelete(query as CFDictionary)
+        var add = query; add[kSecValueData as String] = data
+        SecItemAdd(add as CFDictionary, nil)
+    }
+    private func readSecret(account: String) -> String? {
+        let query: [String:Any] = [kSecClass as String:kSecClassGenericPassword, kSecAttrService as String:keychainService, kSecAttrAccount as String:account, kSecReturnData as String:true, kSecMatchLimit as String:kSecMatchLimitOne]
+        var result: CFTypeRef?
+        guard SecItemCopyMatching(query as CFDictionary, &result) == errSecSuccess, let data = result as? Data else { return nil }
+        return String(data:data, encoding:.utf8)
+    }
+    private func loadTokens() {
+        refreshToken = readSecret(account:"refresh_token") ?? ""
+        connected = !refreshToken.isEmpty
+        clientID = readSecret(account:"client_id") ?? ""
+    }
+}
+
+extension CharacterSet {
+    static let urlQueryValueAllowed = CharacterSet(charactersIn:"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~")
+}
+
+struct OAuthTokens { let access: String; let refresh: String }
+
+enum OAuthLoopback {
+    static func authorize(clientID: String, scope: String) async throws -> OAuthTokens {
+        let listener = try NWListener(using: .tcp, on: .any)
+        let state = UUID().uuidString
+        let verifier = Data((0..<48).map { _ in UInt8.random(in: 0...255) }).base64URLEncoded
+        let challenge = Data(SHA256.hash(data: Data(verifier.utf8))).base64URLEncoded
+        return try await withCheckedThrowingContinuation { continuation in
+            var completed = false
+            listener.newConnectionHandler = { connection in
+                connection.start(queue: .main)
+                connection.receive(minimumIncompleteLength: 1, maximumLength: 16384) { data, _, _, _ in
+                    guard let data, let request = String(data:data,encoding:.utf8),
+                          let first = request.components(separatedBy:"\r\n").first,
+                          let path = first.split(separator:" ").dropFirst().first,
+                          let components = URLComponents(string:"http://localhost\(path)"),
+                          let code = components.queryItems?.first(where:{$0.name=="code"})?.value,
+                          components.queryItems?.first(where:{$0.name=="state"})?.value == state else {
+                        let body = "HTTP/1.1 400 Bad Request\r\nContent-Length: 23\r\n\r\nAuthentication failed."
+                        connection.send(content:Data(body.utf8),completion:.contentProcessed({_ in}))
+                        return
+                    }
+                    let body = "HTTP/1.1 200 OK\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: 66\r\nConnection: close\r\n\r\n<html><body>Google authorization complete. You can close this tab.</body></html>"
+                    connection.send(content:Data(body.utf8),completion:.contentProcessed({_ in}))
+                    guard !completed else { return }; completed = true
+                    listener.cancel()
+                    Task {
+                        do {
+                            let tokens = try await exchange(code:code, clientID:clientID, verifier:verifier, redirect:"http://127.0.0.1:\(listener.port?.rawValue ?? 0)")
+                            continuation.resume(returning:tokens)
+                        } catch { continuation.resume(throwing:error) }
+                    }
+                }
+            }
+            listener.stateUpdateHandler = { stateValue in
+                if case .failed(let error) = stateValue, !completed { completed = true; continuation.resume(throwing:error) }
+            }
+            listener.start(queue:.main)
+            listener.queue.asyncAfter(deadline:.now()+0.2) {
+                guard let port = listener.port?.rawValue else { return }
+                let redirect = "http://127.0.0.1:\(port)"
+                var c = URLComponents(string:"https://accounts.google.com/o/oauth2/v2/auth")!
+                c.queryItems = [
+                    .init(name:"client_id",value:clientID), .init(name:"redirect_uri",value:redirect),
+                    .init(name:"response_type",value:"code"), .init(name:"scope",value:scope),
+                    .init(name:"access_type",value:"offline"), .init(name:"prompt",value:"consent"),
+                    .init(name:"state",value:state), .init(name:"code_challenge",value:challenge),
+                    .init(name:"code_challenge_method",value:"S256")
+                ]
+                if let url = c.url { NSWorkspace.shared.open(url) }
+            }
+        }
+    }
+
+    private static func exchange(code:String, clientID:String, verifier:String, redirect:String) async throws -> OAuthTokens {
+        var req = URLRequest(url:URL(string:"https://oauth2.googleapis.com/token")!)
+        req.httpMethod = "POST"; req.setValue("application/x-www-form-urlencoded",forHTTPHeaderField:"Content-Type")
+        let values = ["client_id":clientID,"code":code,"code_verifier":verifier,"redirect_uri":redirect,"grant_type":"authorization_code"]
+        req.httpBody = Data(values.map{"\($0.key)=\($0.value.addingPercentEncoding(withAllowedCharacters:.urlQueryValueAllowed) ?? $0.value)"}.joined(separator:"&").utf8)
+        let (data,_) = try await URLSession.shared.data(for:req)
+        let json = try JSONSerialization.jsonObject(with:data) as? [String:Any] ?? [:]
+        guard let access = json["access_token"] as? String else { throw NSError(domain:"OAuth",code:4,userInfo:[NSLocalizedDescriptionKey:String(data:data,encoding:.utf8) ?? "토큰 교환 실패"]) }
+        return OAuthTokens(access:access,refresh:json["refresh_token"] as? String ?? "")
+    }
+}
+
+enum YouTubeUploader {
+    static func upload(project:PublishProject, token:String, title:String, description:String, tags:[String], privacy:String, publishAt:String, progress:@escaping(Double)->Void) async throws -> String {
+        let fileSize = (try FileManager.default.attributesOfItem(atPath:project.video.path)[.size] as? NSNumber)?.int64Value ?? 0
+        guard fileSize > 0 else { throw NSError(domain:"Upload",code:1,userInfo:[NSLocalizedDescriptionKey:"MP4 파일이 비어 있습니다."]) }
+        var body:[String:Any] = ["snippet":["title":String(title.prefix(100)),"description":String(description.prefix(5000)),"tags":tags.map{$0.trimmingCharacters(in:CharacterSet(charactersIn:"#"))},"categoryId":"10"],"status":["privacyStatus":publishAt.isEmpty ? privacy : "private"]]
+        if !publishAt.isEmpty {
+            let formatter=ISO8601DateFormatter()
+            guard let date=ISO8601DateFormatter().date(from:publishAt) else { throw NSError(domain:"Upload",code:2,userInfo:[NSLocalizedDescriptionKey:"예약 공개 시각은 2026-12-31T09:00:00+09:00 형식으로 입력하세요."]) }
+            body["status"]=["privacyStatus":"private","publishAt":formatter.string(from:date)]
+        }
+        let metadata=try JSONSerialization.data(withJSONObject:body)
+        var initReq=URLRequest(url:URL(string:"https://www.googleapis.com/upload/youtube/v3/videos?uploadType=resumable&part=snippet,status")!)
+        initReq.httpMethod="POST"; initReq.setValue("Bearer \(token)",forHTTPHeaderField:"Authorization")
+        initReq.setValue("application/json; charset=UTF-8",forHTTPHeaderField:"Content-Type")
+        initReq.setValue("video/mp4",forHTTPHeaderField:"X-Upload-Content-Type")
+        initReq.setValue(String(fileSize),forHTTPHeaderField:"X-Upload-Content-Length")
+        initReq.httpBody=metadata
+        let (_,response)=try await URLSession.shared.data(for:initReq)
+        guard let http=response as? HTTPURLResponse, (200...299).contains(http.statusCode), let uploadURL=http.value(forHTTPHeaderField:"Location").flatMap(URL.init(string:)) else {
+            throw NSError(domain:"Upload",code:3,userInfo:[NSLocalizedDescriptionKey:"YouTube 업로드 세션을 만들지 못했습니다."])
+        }
+        let handle=try FileHandle(forReadingFrom:project.video); defer { try? handle.close() }
+        let chunkSize=8*1024*1024
+        var offset:Int64=0
+        while offset < fileSize {
+            try handle.seek(toOffset:UInt64(offset))
+            let chunk=try handle.read(upToCount:Int(min(Int64(chunkSize),fileSize-offset))) ?? Data()
+            guard !chunk.isEmpty else { break }
+            var req=URLRequest(url:uploadURL); req.httpMethod="PUT"
+            req.setValue("Bearer \(token)",forHTTPHeaderField:"Authorization")
+            req.setValue("video/mp4",forHTTPHeaderField:"Content-Type")
+            req.setValue("bytes \(offset)-\(offset+Int64(chunk.count)-1)/\(fileSize)",forHTTPHeaderField:"Content-Range")
+            req.httpBody=chunk
+            let (data,res)=try await URLSession.shared.data(for:req)
+            guard let response=res as? HTTPURLResponse else { throw NSError(domain:"Upload",code:4,userInfo:[NSLocalizedDescriptionKey:"업로드 응답이 올바르지 않습니다."]) }
+            offset += Int64(chunk.count); progress(Double(offset)/Double(fileSize))
+            if response.statusCode == 200 || response.statusCode == 201 {
+                let json=try JSONSerialization.jsonObject(with:data) as? [String:Any] ?? [:]
+                guard let id=json["id"] as? String else { throw NSError(domain:"Upload",code:5,userInfo:[NSLocalizedDescriptionKey:"업로드 응답에서 영상 ID를 찾지 못했습니다."]) }
+                return id
+            }
+            guard response.statusCode == 308 else { throw NSError(domain:"Upload",code:response.statusCode,userInfo:[NSLocalizedDescriptionKey:String(data:data,encoding:.utf8) ?? "업로드 오류"]) }
+        }
+        throw NSError(domain:"Upload",code:6,userInfo:[NSLocalizedDescriptionKey:"업로드가 완료되지 않았습니다."])
+    }
+
+    static func setThumbnail(_ image:URL,videoID:String,token:String) async throws {
+        var req=URLRequest(url:URL(string:"https://www.googleapis.com/upload/youtube/v3/thumbnails/set?videoId=\(videoID)")!)
+        req.httpMethod="POST"; req.setValue("Bearer \(token)",forHTTPHeaderField:"Authorization")
+        let data=try Data(contentsOf:image)
+        req.setValue(image.pathExtension.lowercased()=="png" ? "image/png":"image/jpeg",forHTTPHeaderField:"Content-Type")
+        req.httpBody=data
+        let (_,response)=try await URLSession.shared.data(for:req)
+        guard let http=response as? HTTPURLResponse,(200...299).contains(http.statusCode) else { throw NSError(domain:"Upload",code:7,userInfo:[NSLocalizedDescriptionKey:"썸네일 업로드에 실패했습니다."]) }
+    }
+}
+
+struct PublisherView: View {
+    @StateObject private var model=Publisher()
+    @State private var showOAuthPicker=false
+    @State private var showVideoPicker=false
+    @State private var editedTitle=""
+    @State private var editedDescription=""
+    @State private var privacy="private"
+    var body: some View {
+        VStack(alignment:.leading,spacing:14) {
+            HStack {
+                VStack(alignment:.leading,spacing:3) {
+                    Text("MORO WAVES").font(.system(size:22,weight:.bold,design:.rounded))
+                    Text("YOUTUBE PUBLISHER").font(.system(size:10,weight:.semibold)).tracking(3).foregroundStyle(.secondary)
+                }
+                Spacer()
+                Button("OAuth JSON 불러오기") { showOAuthPicker=true }
+                Button(model.connected ? "Google 연결됨" : "Google 계정 연결") { model.connectGoogle() }.disabled(model.busy)
+            }
+            Divider()
+            HStack {
+                Text("완성 프로젝트").font(.headline)
+                Spacer()
+                Button("새로고침") { model.scanProjects() }
+                Button("MP4 직접 선택") { showVideoPicker=true }
+            }
+            List(selection:$model.selectedID) {
+                ForEach(model.projects) { item in
+                    VStack(alignment:.leading,spacing:3) {
+                        Text(item.title).font(.headline)
+                        Text(item.video.path).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                    }.tag(item.id)
+                }
+            }.frame(minHeight:130,maxHeight:210)
+            if let item=model.selected {
+                VStack(alignment:.leading,spacing:8) {
+                    Text("업로드 정보 검토").font(.headline)
+                    TextField("YouTube 제목",text:$editedTitle)
+                    Text("설명").font(.caption).foregroundStyle(.secondary)
+                    TextEditor(text:$editedDescription).frame(height:120).overlay(RoundedRectangle(cornerRadius:6).stroke(.quaternary))
+                    HStack {
+                        Picker("공개 설정",selection:$privacy) {
+                            Text("비공개").tag("private")
+                            Text("일부 공개").tag("unlisted")
+                            Text("공개").tag("public")
+                        }.frame(width:190)
+                        Spacer()
+                        if item.thumbnail != nil { Label("썸네일 포함",systemImage:"photo") }
+                    }
+                    Text("예약 공개는 추후 설정에 추가됩니다. 현재 업로드는 비공개/일부 공개/공개 중 선택합니다.").font(.caption).foregroundStyle(.secondary)
+                    Button("검토 완료 · YouTube 업로드") {
+                        if let index=model.projects.firstIndex(where:{$0.id==item.id}) {
+                            model.projects[index].title=editedTitle
+                            model.projects[index].description=editedDescription
+                        }
+                        model.privacy=privacy
+                        model.uploadSelected()
+                    }.buttonStyle(.borderedProminent).disabled(model.busy || !model.connected)
+                }
+                .onAppear { if editedTitle.isEmpty { editedTitle=item.title; editedDescription=item.description } }
+            } else {
+                Text("완성된 MP4 프로젝트가 없습니다. Playlist Studio에서 먼저 영상을 제작하세요.").foregroundStyle(.secondary)
+            }
+            if model.busy { ProgressView(value:model.progress).progressViewStyle(.linear) }
+            Text(model.status).font(.callout).textSelection(.enabled)
+            if !model.log.isEmpty { Text(model.log).font(.caption).foregroundStyle(.secondary).lineLimit(3) }
+        }
+        .padding(20).frame(minWidth:760,minHeight:720)
+        .fileImporter(isPresented:$showOAuthPicker,allowedContentTypes:[.json]) { result in
+            if case .success(let url)=result { model.importOAuthJSON(url) }
+        }
+        .fileImporter(isPresented:$showVideoPicker,allowedContentTypes:[.movie,.mpeg4Movie]) { result in
+            if case .success(let url)=result { model.status="직접 선택한 영상: \(url.lastPathComponent). 현재 버전은 프로젝트 메타데이터 자동 연결을 우선 지원합니다." }
+        }
+    }
+}
+
+@main struct PublisherApp: App {
+    var body: some Scene { WindowGroup { PublisherView() } }
+}
