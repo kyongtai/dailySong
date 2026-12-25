@@ -12,8 +12,7 @@ fi
 
 find_identity() {
   /usr/bin/security find-identity -v -p codesigning "$KEYCHAIN" 2>/dev/null \
-    | /usr/bin/awk -F '"' -v name="$IDENTITY_NAME" '$2 == name { print $1; exit }' \
-    | /usr/bin/xargs
+    | /usr/bin/awk -F '"' -v name="$IDENTITY_NAME" '$2 == name { n=split($1, parts, /[[:space:]]+/); print parts[n]; exit }'
 }
 
 IDENTITY="$(find_identity)"
