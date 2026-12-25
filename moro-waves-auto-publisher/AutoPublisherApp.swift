@@ -60,10 +60,6 @@ final class Studio: ObservableObject {
     @Published var isUpdating = false
     @Published var updateMessage = "업데이트 준비 중..."
     private var updateProcess: Process?
-    @Published var songProgress = 0.0
-    @Published var songProgressLabel = "대기 중"
-    @Published var songTargetCount = 5
-    @Published var songCompletedCount = 0
     private var progressTimer: Timer?
     private var videoStartedAt: Date?
     private var estimatedVideoSeconds: Double = 20 * 60
@@ -73,8 +69,7 @@ final class Studio: ObservableObject {
         migrateProjectDataFolder()
         locateFFmpeg()
         loadSettings()
-        refreshSongProgress()
-        progressTimer = Timer.scheduledTimer(withTimeInterval: 5, repeats: true) { [weak self] _ in Task { @MainActor in self?.refreshSongProgress(); self?.refreshVideoProgress(); self?.refreshUpdateStatus() } }
+        progressTimer = Timer.scheduledTimer(withTimeInterval: 5, repeats: true) { [weak self] _ in Task { @MainActor in self?.refreshVideoProgress(); self?.refreshUpdateStatus() } }
         Task { await schedulerLoop() }
     }
 
@@ -86,21 +81,6 @@ final class Studio: ObservableObject {
         try? FileManager.default.createDirectory(at: settingsURL.deletingLastPathComponent(), withIntermediateDirectories: true)
         if let data = try? JSONEncoder().encode(AutoPublisherSettings(playlistSelectionCount: playlistSelectionCount)) { try? data.write(to: settingsURL, options: .atomic) }
     }
-    private func refreshSongProgress() {
-        let home = FileManager.default.homeDirectoryForCurrentUser
-        let countFile = home.appendingPathComponent(".config/dailysong/daily-count")
-        let count = Int((try? String(contentsOf: countFile, encoding: .utf8))?.trimmingCharacters(in: .whitespacesAndNewlines) ?? "") ?? 5
-        songTargetCount = min(5, max(1, count))
-        let formatter = ISO8601DateFormatter(); formatter.timeZone = TimeZone(identifier: "Asia/Seoul"); formatter.formatOptions = [.withFullDate]
-        let prefix = formatter.string(from: Date()) + "_"
-        let songs = home.appendingPathComponent("dailySong/Songs")
-        let files = (try? FileManager.default.contentsOfDirectory(at: songs, includingPropertiesForKeys: nil)) ?? []
-        songCompletedCount = files.filter { $0.pathExtension.lowercased() == "mp3" && $0.lastPathComponent.hasPrefix(prefix) }.count
-        songProgress = min(1, Double(songCompletedCount) / Double(songTargetCount))
-        let running = FileManager.default.fileExists(atPath: home.appendingPathComponent("dailySong/.daily-song.lock").path)
-        songProgressLabel = running ? "제작 중 · \(songCompletedCount)/\(songTargetCount)곡" : (songCompletedCount >= songTargetCount ? "오늘 목표 완료" : "대기 · \(songCompletedCount)/\(songTargetCount)곡")
-    }
-
     private func refreshVideoProgress() {
         guard isVideoRendering, let started = videoStartedAt else { return }
         let elapsed = Date().timeIntervalSince(started)
@@ -1000,15 +980,9 @@ struct ContentView: View {
                         .foregroundStyle(studio.status.contains("실패") ? .red : .primary)
                         .textSelection(.enabled)
                     VStack(alignment: .leading, spacing: 10) {
-                        HStack(alignment: .top, spacing: 16) {
-                            VStack(alignment: .leading, spacing: 3) {
-                                HStack { Text("노래 제작"); Spacer(); Text(studio.songProgressLabel).foregroundStyle(.secondary) }.font(.caption)
-                                ProgressView(value: studio.songProgress).progressViewStyle(.linear)
-                            }
-                            VStack(alignment: .leading, spacing: 3) {
-                                HStack { Text("플레이리스트 제작"); Spacer(); Text("\(Int(studio.playlistProgress * 100))%").foregroundStyle(.secondary) }.font(.caption)
-                                ProgressView(value: studio.playlistProgress).progressViewStyle(.linear)
-                            }
+                        VStack(alignment: .leading, spacing: 3) {
+                            HStack { Text("플레이리스트 제작"); Spacer(); Text("\(Int(studio.playlistProgress * 100))%").foregroundStyle(.secondary) }.font(.caption)
+                            ProgressView(value: studio.playlistProgress).progressViewStyle(.linear)
                         }
                         HStack(alignment: .top, spacing: 16) {
                             VStack(alignment: .leading, spacing: 3) {
