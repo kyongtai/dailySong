@@ -401,7 +401,8 @@ struct PublisherView: View {
             if !model.log.isEmpty { Text(model.log).font(.caption).foregroundStyle(.secondary).lineLimit(3) }
         }
         .padding(20).frame(minWidth:760,minHeight:720)
-        .onChange(of:model.selectedID) { _ in\n            if let item=model.selected { editedTitle=item.title; editedDescription=item.description }\n        }\n        .fileImporter(isPresented:$showOAuthPicker,allowedContentTypes:[.json]) { result in
+        .onChange(of:model.selectedID) { _ in
+            if let item=model.selected { editedTitle=item.title; editedDescription=item.description }\n        }\n        .fileImporter(isPresented:$showOAuthPicker,allowedContentTypes:[.json]) { result in
             if case .success(let url)=result { model.importOAuthJSON(url) }
         }
         .fileImporter(isPresented:$showVideoPicker,allowedContentTypes:[.movie,.mpeg4Movie]) { result in
