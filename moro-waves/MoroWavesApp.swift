@@ -82,8 +82,14 @@ final class Studio: ObservableObject {
             let source = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("dailySong/Songs", isDirectory: true)
             try FileManager.default.createDirectory(at: source, withIntermediateDirectories: true)
             let supported = Set(["mp3", "m4a", "wav", "aac", "flac"])
+            let projectRoot = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("dailySong/PlaylistStudioData", isDirectory: true)
+            let priorUsedPaths = (try? FileManager.default.contentsOfDirectory(at: projectRoot, includingPropertiesForKeys: [.isDirectoryKey], options: [.skipsHiddenFiles]))?
+                .compactMap { try? String(contentsOf: $0.appendingPathComponent("used-source-paths.txt"), encoding: .utf8) }
+                .flatMap { $0.split(separator: "\n").map(String.init) } ?? []
+            let usedPathSet = Set(priorUsedPaths)
             let candidates = try FileManager.default.contentsOfDirectory(at: source, includingPropertiesForKeys: [.isRegularFileKey], options: [.skipsHiddenFiles])
                 .filter { supported.contains($0.pathExtension.lowercased()) }
+                .filter { !usedPathSet.contains($0.standardizedFileURL.path) }
             automation.record("음원 검색", "Songs 폴더에서 사용 가능한 음원 \(candidates.count)곡 확인")
             guard candidates.count >= 10 else {
                 automation.record("건너뜀", "미사용 음원이 10곡 미만입니다. 현재 \(candidates.count)곡이며 다음 주기에 재확인합니다.")
@@ -234,6 +240,8 @@ final class Studio: ObservableObject {
             }
             try run(["-loglevel","error","-y","-f","concat","-safe","0","-i",list.path,"-vn","-c:a","aac","-b:a","192k",joined.path])
             try run(["-loglevel","error","-y","-loop","1","-framerate","30","-i",bgCopy.path,"-i",joined.path,"-filter_complex","[0:v]scale=1920:1080:force_original_aspect_ratio=decrease,pad=1920:1080:(ow-iw)/2:(oh-ih)/2[bg];[1:a]showfreqs=s=24x35:mode=bar:ascale=log:fscale=log:win_size=2048:colors=0xD8B77A:rate=30,scale=408x35:flags=neighbor,drawgrid=w=17:h=1000:t=5:c=black@1,format=rgba,colorkey=black:0.08:0.0[eq];[bg][eq]overlay=(W-w)/2:980:shortest=1[v]","-map","[v]","-map","1:a","-c:v","libx264","-tune","stillimage","-pix_fmt","yuv420p","-r","30","-c:a","aac","-b:a","192k","-shortest","-movflags","+faststart",video.path])
+            let usedPaths = selected.compactMap { $0.originalURL?.standardizedFileURL.path }
+            try usedPaths.joined(separator: "\n").write(to: project.appendingPathComponent("used-source-paths.txt"), atomically: true, encoding: .utf8)
             var failures: [String] = []
             for track in selected {
                 guard let original = track.originalURL, fm.fileExists(atPath: original.path) else { continue }
