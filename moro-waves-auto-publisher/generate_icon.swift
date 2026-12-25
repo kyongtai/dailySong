@@ -44,8 +44,10 @@ for k in (1...7).reversed() {
     color(0xFF9A3B, alpha: 0.025).setFill()
     NSBezierPath(ovalIn: rect(512 - d/2, 390 - d/2, d, d)).fill()
 }
-gradient([color(0xFFF5B4), color(0xFFD45D), color(0xFF9D36)], from: NSPoint(x: 512, y: 570), to: NSPoint(x: 512, y: 390), in: rect(365, 390, 294, 180))
+color(0xFFD45D).setFill()
 NSBezierPath(ovalIn: rect(365, 390, 294, 294)).fill()
+color(0xFFF2A0, alpha: 0.8).setFill()
+NSBezierPath(ovalIn: rect(380, 405, 264, 264)).fill()
 color(0xFFB74A, alpha: 0.5).setFill()
 NSBezierPath(ovalIn: rect(350, 375, 324, 324)).fill()
 color(0xFFB34B, alpha: 0.8).setStroke()
