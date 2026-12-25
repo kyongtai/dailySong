@@ -761,7 +761,7 @@ struct ContentView: View {
                     HStack {
                         Text(studio.sourceFolder.path).font(.caption).foregroundStyle(.secondary).lineLimit(1)
                         Spacer()
-                        Button("음원 추가") { studio.openAudioPicker() }.disabled(studio.isAnalyzing)
+                        Button("음원 추가") { studio.openAudioPicker() }.disabled(studio.isAnalyzing || automation.isRunning)
                     }
                     ScrollView {
                         LazyVStack(alignment: .leading, spacing: 5) {
@@ -810,7 +810,7 @@ struct ContentView: View {
                         }
                         Spacer()
                         Button("이미지 다시 생성") { studio.generateAIBackground() }
-                            .disabled(studio.metadataJSON.isEmpty || studio.isAnalyzing || studio.isGeneratingImage || studio.apiKey.isEmpty)
+                            .disabled(studio.metadataJSON.isEmpty || studio.isAnalyzing || studio.isGeneratingImage || studio.apiKey.isEmpty || automation.isRunning)
                     }
 
                     if !studio.metadataJSON.isEmpty {
@@ -858,7 +858,7 @@ struct ContentView: View {
                         }
                         .frame(height: 185)
                         Button("유튜브 정보 다시 생성") { studio.analyzeTracksAndCreatePlaylist(generateImageAfter: false) }
-                            .disabled(studio.tracks.isEmpty || studio.isAnalyzing || studio.isGeneratingImage || studio.apiKey.isEmpty)
+                            .disabled(studio.tracks.isEmpty || studio.isAnalyzing || studio.isGeneratingImage || studio.apiKey.isEmpty || automation.isRunning)
                     } else {
                         Text("음원을 추가하면 Gemini가 트랙을 분석하고 유튜브 정보를 만든 뒤 이미지를 자동 생성합니다.")
                             .font(.caption).foregroundStyle(.secondary)
@@ -930,7 +930,7 @@ struct ContentView: View {
                 } label: {
                     if studio.isRendering { ProgressView().controlSize(.small); Text("영상 제작 중...") }
                     else { Image(systemName: "film"); Text("영상 제작 시작") }
-                }.disabled(studio.isRendering || studio.isAnalyzing || studio.isGeneratingImage || studio.tracks.isEmpty || studio.background == nil)
+                }.disabled(studio.isRendering || studio.isAnalyzing || studio.isGeneratingImage || studio.tracks.isEmpty || studio.background == nil || automation.isRunning)
                 Button("완성 영상 재생") { studio.preview() }.disabled(studio.outputURL == nil)
                 Button("완성 영상 폴더 열기") { studio.openOutputFolder() }.disabled(studio.outputURL == nil)
                 Spacer()
