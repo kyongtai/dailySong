@@ -66,7 +66,7 @@ struct PublishProject: Identifiable {
                     connected = false
                     channelName = ""
                     channelID = ""
-                    record("채널 정보 자동 확인 실패: \\(error.localizedDescription)")
+                    record("채널 정보 자동 확인 실패: \(error.localizedDescription)")
                 }
             }
         }
@@ -182,7 +182,7 @@ struct PublishProject: Identifiable {
                 channelThumbnail = ""
                 try await loadYouTubeChannel(token: tokens.access)
                 status = "Google 계정 및 YouTube 채널 연결 완료."
-                record("Google OAuth 및 채널 확인 성공: \\(channelName) (\\(channelID))")
+                record("Google OAuth 및 채널 확인 성공: \(channelName) (\(channelID))")
             } catch {
                 status = "Google 인증 실패: \(error.localizedDescription)"
                 record("Google OAuth 실패: \(error.localizedDescription)")
@@ -228,7 +228,7 @@ struct PublishProject: Identifiable {
 
     private func loadYouTubeChannel(token: String) async throws {
         var request = URLRequest(url: URL(string: "https://www.googleapis.com/youtube/v3/channels?part=snippet&mine=true")!)
-        request.setValue("Bearer \\(token)", forHTTPHeaderField: "Authorization")
+        request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
         let (data, response) = try await URLSession.shared.data(for: request)
         guard let http = response as? HTTPURLResponse, (200...299).contains(http.statusCode) else {
             throw NSError(domain: "YouTubeChannel", code: 1, userInfo: [NSLocalizedDescriptionKey: String(data: data, encoding: .utf8) ?? "YouTube 채널 조회 실패"])
@@ -458,6 +458,9 @@ struct PublisherView: View {
                 } else {
                     Label("Google 계정 연결됨", systemImage:"checkmark.circle.fill")
                         .foregroundStyle(.secondary)
+                    if model.channelID.isEmpty {
+                        Button("YouTube 채널 권한 갱신") { model.connectGoogle() }.disabled(model.busy)
+                    }
                 }
             }
             Divider()
@@ -486,7 +489,7 @@ struct PublisherView: View {
                             }
                             VStack(alignment:.leading,spacing:2) {
                                 Text(model.channelName.isEmpty ? "채널 확인 중..." : model.channelName).font(.subheadline.weight(.semibold))
-                                Text(model.channelID.isEmpty ? "채널 ID를 확인하지 못했습니다." : "채널 ID: \\(model.channelID)")
+                                Text(model.channelID.isEmpty ? "채널 ID를 확인하지 못했습니다." : "채널 ID: \(model.channelID)")
                                     .font(.caption).foregroundStyle(.secondary).textSelection(.enabled)
                             }
                             Spacer()
