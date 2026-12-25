@@ -1,10 +1,10 @@
-struct AutoPublisherSettings: Codable { var playlistSelectionCount: Int = 10 }
-
 import SwiftUI
 import AppKit
 import UniformTypeIdentifiers
 import Security
 import AVFoundation
+
+struct AutoPublisherSettings: Codable { var playlistSelectionCount: Int = 10 }
 
 struct Track: Identifiable, Hashable, Sendable {
     let id = UUID()
