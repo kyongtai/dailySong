@@ -747,9 +747,6 @@ final class Studio: ObservableObject {
 struct ContentView: View {
     @StateObject private var studio: Studio
     @ObservedObject private var automation: AutomationRunStore
-    @State private var isAudioExpanded = true
-    @State private var isYouTubeExpanded = true
-    @State private var isProjectExpanded = true
 
     init() {
         let model = Studio()
@@ -758,214 +755,85 @@ struct ContentView: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            HStack {
+        VStack(alignment: .leading, spacing: 16) {
+            HStack(alignment: .center) {
                 VStack(alignment: .leading, spacing: 4) {
                     Text("MORO WAVES").font(.system(size: 25, weight: .bold, design: .rounded))
-                    Text("PLAYLIST STUDIO").font(.caption).tracking(3).foregroundStyle(.secondary)
+                    Text("AUTO PUBLISHER").font(.caption).tracking(3).foregroundStyle(.secondary)
                 }
                 Spacer()
                 Button("업데이트") { studio.updateApp() }
-                Text("GEMINI AI 0.2.0").font(.caption2).foregroundStyle(.secondary)
             }
 
-            GroupBox {
-                if isAudioExpanded {
-                VStack(alignment: .leading, spacing: 8) {
+            GroupBox("자동 플레이리스트") {
+                VStack(alignment: .leading, spacing: 12) {
+                    Text("미사용 음원 10곡을 자동으로 선정해 영상을 제작하고 YouTube에 공개 업로드합니다.")
+                        .font(.callout)
                     HStack {
-                        Text(studio.sourceFolder.path).font(.caption).foregroundStyle(.secondary).lineLimit(1)
-                        Spacer()
-                        Button("음원 추가") { studio.openAudioPicker() }.disabled(studio.isAnalyzing || automation.isRunning)
-                    }
-                    ScrollView {
-                        LazyVStack(alignment: .leading, spacing: 5) {
-                            ForEach(Array(studio.tracks.enumerated()), id: \.element.id) { i, track in
-                                HStack {
-                                    Text(String(format: "%02d", i + 1)).foregroundStyle(.secondary).frame(width: 28)
-                                    Text(track.url.deletingPathExtension().lastPathComponent).lineLimit(1)
-                                    Spacer()
-                                    Button { studio.tracks.removeAll { $0.id == track.id } } label: {
-                                        Image(systemName: "xmark.circle")
-                                    }.buttonStyle(.plain)
-                                }
-                            }
-                            .onMove { studio.tracks.move(fromOffsets: $0, toOffset: $1) }
-                            .disabled(studio.isAnalyzing || automation.isRunning)
+                        VStack(alignment: .leading, spacing: 5) {
+                            Text("실행 주기: 3일")
+                            Text("최근 실행: \(automation.lastRunAt.map(AutomationRunStore.dateText) ?? "기록 없음")")
+                            Text("다음 실행: \(automation.nextRunAt.map(AutomationRunStore.dateText) ?? "앱 첫 실행 시 시작")")
                         }
-                    }
-                    .frame(height: 170)
-                    .overlay(RoundedRectangle(cornerRadius: 6).stroke(Color.secondary.opacity(0.2)))
-                    Text("목록 순서대로 이어 붙입니다. 원본 파일은 변경하지 않습니다.")
-                        .font(.caption).foregroundStyle(.secondary)
-                }.padding(4)
-            }            } label: {
-                HStack {
-                    Text("01 · 음원 선택")
-                    Spacer()
-                    Button(isAudioExpanded ? "접기" : "펼치기") {
-                        withAnimation(.easeInOut(duration: 0.2)) { isAudioExpanded.toggle() }
-                    }
-                    .buttonStyle(.borderless)
-                }
-            }
-
-            GroupBox {
-                if isYouTubeExpanded {
-                VStack(alignment: .leading, spacing: 8) {
-                    HStack {
-                        if let bg = studio.background {
-                            Image(nsImage: NSImage(contentsOf: bg) ?? NSImage())
-                                .resizable().scaledToFill().frame(width: 120, height: 68).clipped().cornerRadius(6)
-                            Text(bg.lastPathComponent).lineLimit(1)
-                            Button("미리보기") { NSWorkspace.shared.open(bg) }
-                        } else {
-                            Text(studio.isGeneratingImage ? "AI 배경 이미지 생성 중..." : "음원 분석 후 배경 이미지가 자동 생성됩니다.")
-                                .foregroundStyle(.secondary)
-                        }
-                        Spacer()
-                        Button("이미지 다시 생성") { studio.generateAIBackground() }
-                            .disabled(studio.metadataJSON.isEmpty || studio.isAnalyzing || studio.isGeneratingImage || studio.apiKey.isEmpty || automation.isRunning)
-                    }
-
-                    if !studio.metadataJSON.isEmpty {
-                        Picker("언어", selection: $studio.metadataLanguage) {
-                            Text("English · Upload").tag("English")
-                            Text("한국어 · 번역 확인").tag("Korean")
-                        }
-                        .pickerStyle(.segmented)
-                        ScrollView {
-                            VStack(alignment: .leading, spacing: 8) {
-                                if studio.metadataLanguage == "English" {
-                                    TextField("YouTube Title", text: $studio.projectName)
-                                    TextField("Thumbnail Hook", text: $studio.hookTitle)
-                                    Text("Description").font(.caption.bold())
-                                    Text(studio.playlistDescription).font(.caption).textSelection(.enabled)
-                                        .frame(maxWidth: .infinity, alignment: .leading)
-                                    Text("Hashtags").font(.caption.bold())
-                                    Text(studio.hashtagsText).font(.caption).textSelection(.enabled)
-                                        .frame(maxWidth: .infinity, alignment: .leading)
-                                    if !studio.tracklistSummary.isEmpty {
-                                        Text("Track Summary").font(.caption.bold())
-                                        Text(studio.tracklistSummary).font(.caption).foregroundStyle(.secondary)
-                                            .frame(maxWidth: .infinity, alignment: .leading)
-                                    }
-                                } else {
-                                    Text("한글 번역 미리보기 · 업로드용은 영어 탭을 사용하세요.")
-                                        .font(.caption).foregroundStyle(.secondary)
-                                    Text("제목").font(.caption.bold())
-                                    Text(studio.koreanTitle).font(.caption).textSelection(.enabled)
-                                    Text("이미지 후킹 문구").font(.caption.bold())
-                                    Text(studio.koreanHookTitle).font(.caption).textSelection(.enabled)
-                                    Text("설명").font(.caption.bold())
-                                    Text(studio.koreanDescription).font(.caption).textSelection(.enabled)
-                                        .frame(maxWidth: .infinity, alignment: .leading)
-                                    Text("해시태그").font(.caption.bold())
-                                    Text(studio.koreanHashtagsText).font(.caption).textSelection(.enabled)
-                                        .frame(maxWidth: .infinity, alignment: .leading)
-                                    if !studio.koreanTracklistSummary.isEmpty {
-                                        Text("트랙 특징").font(.caption.bold())
-                                        Text(studio.koreanTracklistSummary).font(.caption).foregroundStyle(.secondary)
-                                            .frame(maxWidth: .infinity, alignment: .leading)
-                                    }
-                                }
-                            }.padding(.trailing, 4)
-                        }
-                        .frame(height: 185)
-                        Button("유튜브 정보 다시 생성") { studio.analyzeTracksAndCreatePlaylist(generateImageAfter: false) }
-                            .disabled(studio.tracks.isEmpty || studio.isAnalyzing || studio.isGeneratingImage || studio.apiKey.isEmpty || automation.isRunning)
-                    } else {
-                        Text("음원을 추가하면 Gemini가 트랙을 분석하고 유튜브 정보를 만든 뒤 이미지를 자동 생성합니다.")
-                            .font(.caption).foregroundStyle(.secondary)
-                    }
-                }.padding(4)
-            }            } label: {
-                HStack {
-                    Text("02 · 유튜브 정보 및 배경 이미지")
-                    Spacer()
-                    Button(isYouTubeExpanded ? "접기" : "펼치기") {
-                        withAnimation(.easeInOut(duration: 0.2)) { isYouTubeExpanded.toggle() }
-                    }
-                    .buttonStyle(.borderless)
-                }
-            }
-
-            GroupBox {
-                if isProjectExpanded {
-                VStack(alignment: .leading, spacing: 8) {
-                    TextField("영상 제목", text: $studio.projectName)
-                    Text("저장 위치: \(studio.projectFolder.path)").font(.caption).foregroundStyle(.secondary).lineLimit(2)
-                    Text("출력: MP4 · 1920×1080 · H.264 / AAC").font(.caption).foregroundStyle(.secondary)
-                }.padding(4)
-            }            } label: {
-                HStack {
-                    Text("03 · 프로젝트")
-                    Spacer()
-                    Button(isProjectExpanded ? "접기" : "펼치기") {
-                        withAnimation(.easeInOut(duration: 0.2)) { isProjectExpanded.toggle() }
-                    }
-                    .buttonStyle(.borderless)
-                }
-            }
-
-            GroupBox("04 · 자동 플레이리스트") {
-                VStack(alignment: .leading, spacing: 8) {
-                    HStack {
-                        VStack(alignment: .leading, spacing: 3) {
-                            Text("10곡 무작위 선정 · 영상 제작 · YouTube 공개 업로드").font(.caption)
-                            Text("최근 실행: \(automation.lastRunAt.map(AutomationRunStore.dateText) ?? "기록 없음")").font(.caption2).foregroundStyle(.secondary)
-                            Text("다음 실행: \(automation.nextRunAt.map(AutomationRunStore.dateText) ?? "앱 첫 실행 시 시작")").font(.caption2).foregroundStyle(.secondary)
-                        }
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
                         Spacer()
                         Button {
                             Task { await studio.runAutomationCycle(trigger: "수동 실행") }
                         } label: {
-                            if automation.isRunning { ProgressView().controlSize(.small); Text("실행 중") }
-                            else { Image(systemName: "play.fill"); Text("지금 실행") }
-                        }.disabled(automation.isRunning)
+                            if automation.isRunning {
+                                ProgressView().controlSize(.small)
+                                Text("실행 중")
+                            } else {
+                                Image(systemName: "play.fill")
+                                Text("지금 실행")
+                            }
+                        }
+                        .disabled(automation.isRunning)
                     }
+                }
+                .padding(4)
+            }
+
+            GroupBox("현재 상태") {
+                VStack(alignment: .leading, spacing: 8) {
+                    Text(studio.status)
+                        .font(.callout)
+                        .foregroundStyle(studio.status.contains("실패") ? .red : .primary)
+                        .textSelection(.enabled)
+                    if automation.isRunning {
+                        ProgressView()
+                            .progressViewStyle(.linear)
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(4)
+            }
+
+            GroupBox("실행 로그") {
+                VStack(alignment: .trailing, spacing: 8) {
                     ScrollView {
                         Text(automation.logText.isEmpty ? "실행 로그가 여기에 표시됩니다." : automation.logText)
-                            .font(.system(.caption2, design: .monospaced)).textSelection(.enabled)
+                            .font(.system(.caption2, design: .monospaced))
+                            .textSelection(.enabled)
                             .frame(maxWidth: .infinity, alignment: .leading)
                     }
-                    .frame(height: 105)
+                    .frame(minHeight: 260, maxHeight: .infinity)
                     .overlay(RoundedRectangle(cornerRadius: 6).stroke(Color.secondary.opacity(0.2)))
                     HStack {
-                        Text("로그 파일: ~/dailySong/AutomationData/run-history.log").font(.caption2).foregroundStyle(.secondary)
+                        Text("~/dailySong/AutomationData/run-history.log")
+                            .font(.caption2)
+                            .foregroundStyle(.secondary)
                         Spacer()
-                        Button("로그 복사") { automation.copyLogs() }.font(.caption)
+                        Button("로그 복사") { automation.copyLogs() }
+                            .font(.caption)
                     }
-                }.padding(4)
-            }
-
-            HStack {
-                Button {
-                    studio.render()
-                } label: {
-                    if studio.isRendering { ProgressView().controlSize(.small); Text("영상 제작 중...") }
-                    else { Image(systemName: "film"); Text("영상 제작 시작") }
-                }.disabled(studio.isRendering || studio.isAnalyzing || studio.isGeneratingImage || studio.tracks.isEmpty || studio.background == nil || automation.isRunning)
-                Button("완성 영상 재생") { studio.preview() }.disabled(studio.outputURL == nil)
-                Button("완성 영상 폴더 열기") { studio.openOutputFolder() }.disabled(studio.outputURL == nil)
-                Spacer()
-                if studio.ffmpegPath.isEmpty {
-                    Button("FFmpeg 확인") { studio.locateFFmpeg() }
                 }
-            }
-
-            HStack(alignment: .top) {
-                Text(studio.status).font(.caption)
-                    .foregroundStyle(studio.status.contains("실패") ? .red : .secondary)
-                    .textSelection(.enabled).lineLimit(2)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                Button("로그 복사") { studio.copyLogs() }.font(.caption)
+                .padding(4)
             }
         }
-        .padding(16)
-        .frame(minWidth: 760, maxWidth: 1100, minHeight: 760, maxHeight: 1000, alignment: .topLeading)
-        .onChange(of: studio.audioAddRevision) { _ in
-            withAnimation(.easeInOut(duration: 0.2)) { isAudioExpanded = false }
-        }
+        .padding(18)
+        .frame(minWidth: 620, idealWidth: 700, minHeight: 560, idealHeight: 650)
     }
 }
 
