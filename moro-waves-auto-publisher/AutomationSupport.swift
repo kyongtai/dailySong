@@ -5,6 +5,8 @@ import Security
 
 @MainActor
 final class AutomationRunStore: ObservableObject {
+    // 앱 화면/모델이 재생성되어도 자동화 상태 저장소는 프로세스 내 하나만 사용합니다.
+    static let shared = AutomationRunStore()
     @Published private(set) var lastRunAt: Date?
     @Published private(set) var nextRunAt: Date?
     @Published private(set) var isRunning = false
