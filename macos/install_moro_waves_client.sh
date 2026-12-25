@@ -36,24 +36,4 @@ xattr -cr "$APP" 2>/dev/null || true
 /usr/bin/plutil -lint "$APP/Contents/Info.plist"
 
 echo "설치 및 검증 완료: $APP"
-# 로그인 후 앱을 자동 실행해 예약 주기 확인과 절전 후 밀린 작업 복구를 수행합니다.
-AGENT_DIR="$HOME/Library/LaunchAgents"
-AGENT="$AGENT_DIR/com.moro.waves-automation.plist"
-mkdir -p "$AGENT_DIR"
-cat > "$AGENT" <<PLIST
-<?xml version="1.0" encoding="UTF-8"?>
-<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-<plist version="1.0">
-<dict>
-  <key>Label</key><string>com.moro.waves-automation</string>
-  <key>ProgramArguments</key>
-  <array><string>/usr/bin/open</string><string>$APP</string></array>
-  <key>RunAtLoad</key><true/>
-</dict>
-</plist>
-PLIST
-/usr/bin/plutil -lint "$AGENT"
-launchctl bootout "gui/$(id -u)" "$AGENT" >/dev/null 2>&1 || true
-launchctl bootstrap "gui/$(id -u)" "$AGENT"
-
 echo "실행: open \"$APP\""
