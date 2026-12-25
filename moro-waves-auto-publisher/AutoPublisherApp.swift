@@ -967,7 +967,7 @@ struct ContentView: View {
             GroupBox("자동 플레이리스트") {
                 VStack(alignment: .leading, spacing: 12) {
                     HStack { Text("플레이리스트 선곡 수"); Spacer(); Stepper("\(studio.playlistSelectionCount)곡", value: Binding(get: { studio.playlistSelectionCount }, set: { studio.setPlaylistSelectionCount($0) }), in: 1...30).frame(width: 130) }
-                    Text("설정한 곡 수만큼 미사용 음원을 무작위로 선정해 영상을 제작하고 YouTube에 공개 업로드합니다.")
+                    Text("미사용 음원을 무작위로 골라 영상으로 제작해 YouTube에 공개합니다.")
                         .font(.callout)
                     HStack {
                         VStack(alignment: .leading, spacing: 5) {
@@ -1001,17 +1001,27 @@ struct ContentView: View {
                         .font(.callout)
                         .foregroundStyle(studio.status.contains("실패") ? .red : .primary)
                         .textSelection(.enabled)
-                    VStack(alignment: .leading, spacing: 9) {
-                        VStack(alignment: .leading, spacing: 3) { HStack { Text("노래 제작"); Spacer(); Text(studio.songProgressLabel).foregroundStyle(.secondary) }.font(.caption); ProgressView(value: studio.songProgress).progressViewStyle(.linear) }
-                        VStack(alignment: .leading, spacing: 3) { HStack { Text("플레이리스트 제작"); Spacer(); Text("\(Int(studio.playlistProgress * 100))%").foregroundStyle(.secondary) }.font(.caption); ProgressView(value: studio.playlistProgress).progressViewStyle(.linear) }
-                        VStack(alignment: .leading, spacing: 3) {
-                            HStack { Text("영상 제작"); Spacer(); Text(studio.videoStatus).foregroundStyle(.secondary) }.font(.caption)
-                            ProgressView(value: studio.videoProgress).progressViewStyle(.linear)
-                            Text(studio.videoProgressLabel).font(.caption2).foregroundStyle(.secondary)
+                    VStack(alignment: .leading, spacing: 10) {
+                        HStack(alignment: .top, spacing: 16) {
+                            VStack(alignment: .leading, spacing: 3) {
+                                HStack { Text("노래 제작"); Spacer(); Text(studio.songProgressLabel).foregroundStyle(.secondary) }.font(.caption)
+                                ProgressView(value: studio.songProgress).progressViewStyle(.linear)
+                            }
+                            VStack(alignment: .leading, spacing: 3) {
+                                HStack { Text("플레이리스트 제작"); Spacer(); Text("\(Int(studio.playlistProgress * 100))%").foregroundStyle(.secondary) }.font(.caption)
+                                ProgressView(value: studio.playlistProgress).progressViewStyle(.linear)
+                            }
                         }
-                        VStack(alignment: .leading, spacing: 3) {
-                            HStack { Text("YouTube 업로드"); Spacer(); Text(studio.uploadStatus).foregroundStyle(.secondary) }.font(.caption)
-                            ProgressView(value: studio.uploadProgress).progressViewStyle(.linear)
+                        HStack(alignment: .top, spacing: 16) {
+                            VStack(alignment: .leading, spacing: 3) {
+                                HStack { Text("영상 제작"); Spacer(); Text(studio.videoStatus).foregroundStyle(.secondary) }.font(.caption)
+                                ProgressView(value: studio.videoProgress).progressViewStyle(.linear)
+                                Text(studio.videoProgressLabel).font(.caption2).foregroundStyle(.secondary)
+                            }
+                            VStack(alignment: .leading, spacing: 3) {
+                                HStack { Text("YouTube 업로드"); Spacer(); Text(studio.uploadStatus).foregroundStyle(.secondary) }.font(.caption)
+                                ProgressView(value: studio.uploadProgress).progressViewStyle(.linear)
+                            }
                         }
                     }
                 }
