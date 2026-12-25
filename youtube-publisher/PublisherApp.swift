@@ -460,17 +460,26 @@ struct PublisherView: View {
                 get: { showOAuthPicker || showVideoPicker },
                 set: { if !$0 { showOAuthPicker = false; showVideoPicker = false } }
             ),
-            allowedContentTypes: [.json, .movie, .mpeg4Movie]
+            allowedContentTypes: [.data]
         ) { result in
             let wasOAuthPicker = showOAuthPicker
             showOAuthPicker = false
             showVideoPicker = false
             switch result {
             case .success(let url):
-                if wasOAuthPicker || url.pathExtension.lowercased() == "json" {
+                let ext = url.pathExtension.lowercased()
+                if wasOAuthPicker {
+                    guard ext == "json" else {
+                        model.status = "선택한 파일이 JSON 파일이 아닙니다. 파일 확장자를 확인하세요."
+                        model.record("OAuth 파일 형식 불일치: 확장자 .\(ext)")
+                        return
+                    }
                     model.importOAuthJSON(url)
-                } else {
+                } else if ["mp4", "mov", "m4v"].contains(ext) {
                     model.importManualVideo(url)
+                } else {
+                    model.status = "MP4 영상 파일을 선택하세요."
+                    model.record("지원하지 않는 파일 형식: .\(ext)")
                 }
             case .failure(let error):
                 model.status = "파일 선택 실패: \(error.localizedDescription)"
