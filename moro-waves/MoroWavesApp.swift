@@ -402,15 +402,15 @@ final class Studio: ObservableObject {
                 // 영상 제작이 완료된 경우에만 원본 음원을 UsedAudio로 이동합니다.
                 // 원본 이동에 실패하면 원본은 보존합니다. UsedAudio에는 원본만 보관합니다.
                 var moveFailures: [String] = []
-                for (index, track) in selected.enumerated() {
+                for track in selected {
                     guard let original = track.originalURL, fm.fileExists(atPath: original.path) else { continue }
                     let access = original.startAccessingSecurityScopedResource()
                     defer { if access { original.stopAccessingSecurityScopedResource() } }
                     let ext = original.pathExtension.isEmpty ? "audio" : original.pathExtension
                     let baseName = original.deletingPathExtension().lastPathComponent
-                    var destination = audioDir.appendingPathComponent(String(format: "%02d-%@.%@", index + 1, baseName, ext))
+                    var destination = audioDir.appendingPathComponent(original.lastPathComponent)
                     if fm.fileExists(atPath: destination.path) {
-                        destination = audioDir.appendingPathComponent(String(format: "%02d-%@-%@.%@", index + 1, baseName, UUID().uuidString, ext))
+                        destination = audioDir.appendingPathComponent("\(baseName)-\(UUID().uuidString).\(ext)")
                     }
                     do {
                         do { try fm.moveItem(at: original, to: destination) }
