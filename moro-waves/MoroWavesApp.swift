@@ -55,7 +55,7 @@ final class Studio: ObservableObject {
     private func schedulerLoop() async {
         while !Task.isCancelled {
             if automation.isDue && !automation.isRunning {
-                await runAutomationCycle(trigger: "정기 실행")
+                await runAutomationCycle(trigger: automation.needsRecovery ? "중단 작업 복구" : "정기 실행")
             }
             try? await Task.sleep(nanoseconds: 60 * 1_000_000_000)
         }
