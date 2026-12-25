@@ -185,6 +185,7 @@ enum AutomaticYouTubePublisher {
             if status == 200 || status == 201 {
                 let json = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] ?? [:]
                 if let videoID = json["id"] as? String {
+                    try videoID.write(to: project.appendingPathComponent("youtube-video-id.txt"), atomically: true, encoding: .utf8)
                     try? FileManager.default.removeItem(at: sessionFile)
                     if let thumbnail { try? await setThumbnail(thumbnail, videoID: videoID, token: token) }
                     return videoID
@@ -242,6 +243,7 @@ enum AutomaticYouTubePublisher {
                 guard let videoID = json["id"] as? String else {
                     throw NSError(domain: "AutoYouTube", code: 2, userInfo: [NSLocalizedDescriptionKey: "업로드 응답에서 YouTube 영상 ID를 찾지 못했습니다."])
                 }
+                try videoID.write(to: project.appendingPathComponent("youtube-video-id.txt"), atomically: true, encoding: .utf8)
                 try? FileManager.default.removeItem(at: sessionFile)
                 if let thumbnail { try? await setThumbnail(thumbnail, videoID: videoID, token: token) }
                 return videoID
