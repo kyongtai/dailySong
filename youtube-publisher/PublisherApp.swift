@@ -59,6 +59,8 @@ struct PublishProject: Identifiable {
         loadHistory()
         loadUploadedProjects()
         scanProjects()
+        status = "GitHub 최신 버전 확인 중..."
+        Task { checkForUpdatesAtLaunch() }
         if !refreshToken.isEmpty {
             Task {
                 do {
@@ -78,19 +80,20 @@ struct PublishProject: Identifiable {
         }
     }
 
-    func updateClient() {
-        guard !busy else { return }
+    private func launchUpdater() -> Bool {
         let root = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("dailySong", isDirectory: true)
         let script = root.appendingPathComponent("macos/update_youtube_publisher_client.sh")
         let logFolder = root.appendingPathComponent("logs", isDirectory: true)
         let logURL = logFolder.appendingPathComponent("youtube-publisher-update.log")
         guard FileManager.default.fileExists(atPath: script.path) else {
             status = "업데이트 스크립트를 찾을 수 없습니다: \\(script.path)"
-            return
+            return false
         }
         do {
             try FileManager.default.createDirectory(at: logFolder, withIntermediateDirectories: true)
-            FileManager.default.createFile(atPath: logURL.path, contents: nil)
+            if !FileManager.default.fileExists(atPath: logURL.path) {
+                FileManager.default.createFile(atPath: logURL.path, contents: nil)
+            }
             let logHandle = try FileHandle(forWritingTo: logURL)
             try logHandle.seekToEnd()
             let process = Process()
@@ -101,11 +104,83 @@ struct PublishProject: Identifiable {
             process.standardError = logHandle
             try process.run()
             try? logHandle.close()
-            status = "업데이트를 시작했습니다. 앱이 종료된 뒤 최신 버전으로 다시 실행됩니다. 로그: \\(logURL.path)"
+            status = "업데이트를 시작했습니다. 최신 버전 설치 후 앱이 다시 실행됩니다. 로그: \\(logURL.path)"
             record("업데이트 프로세스를 앱과 분리해 실행했습니다.")
+            return true
         } catch {
             status = "업데이트 실행 실패: \\(error.localizedDescription)"
             record("업데이트 실행 실패: \\(error.localizedDescription)")
+            return false
+        }
+    }
+
+    func updateClient() {
+        guard !busy else { return }
+        busy = true
+        guard launchUpdater() else { busy = false; return }
+    }
+
+    private func checkForUpdatesAtLaunch() {
+        let root = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("dailySong", isDirectory: true)
+        guard FileManager.default.fileExists(atPath: root.appendingPathComponent(".git").path) else {
+            status = "로컬 저장소를 찾지 못했습니다. 기존 버전으로 실행합니다."
+            return
+        }
+        let fetch = Process()
+        fetch.executableURL = URL(fileURLWithPath: "/usr/bin/git")
+        fetch.arguments = ["fetch", "--quiet", "origin", "main"]
+        fetch.currentDirectoryURL = root
+        let fetchError = Pipe()
+        fetch.standardError = fetchError
+        do {
+            try fetch.run()
+            fetch.waitUntilExit()
+            guard fetch.terminationStatus == 0 else {
+                let data = fetchError.fileHandleForReading.readDataToEndOfFile()
+                let detail = String(data: data, encoding: .utf8) ?? "GitHub 연결 실패"
+                status = "업데이트 확인 실패. 현재 설치된 버전으로 실행합니다. \\(detail.trimmingCharacters(in: .whitespacesAndNewlines))"
+                record(status)
+                return
+            }
+        } catch {
+            status = "업데이트 확인을 실행하지 못했습니다: \\(error.localizedDescription)"
+            record(status)
+            return
+        }
+
+        let compare = Process()
+        compare.executableURL = URL(fileURLWithPath: "/usr/bin/git")
+        compare.arguments = ["rev-list", "--left-right", "--count", "HEAD...origin/main"]
+        compare.currentDirectoryURL = root
+        let output = Pipe()
+        compare.standardOutput = output
+        compare.standardError = Pipe()
+        do {
+            try compare.run()
+            compare.waitUntilExit()
+            let data = output.fileHandleForReading.readDataToEndOfFile()
+            let counts = String(data: data, encoding: .utf8)?
+                .split(whereSeparator: \\.isWhitespace)
+                .compactMap { Int($0) } ?? []
+            guard compare.terminationStatus == 0, counts.count == 2 else {
+                status = "업데이트 버전을 비교하지 못했습니다. 현재 버전으로 실행합니다."
+                return
+            }
+            let remoteCommits = counts[1]
+            if remoteCommits > 0 {
+                status = "새 버전이 확인되어 자동 업데이트합니다..."
+                busy = true
+                guard launchUpdater() else { busy = false; return }
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) {
+                    NSApp.terminate(nil)
+                }
+            } else {
+                status = "최신 버전입니다."
+                record("시작 시 업데이트 확인 완료: 최신 버전")
+            }
+        } catch {
+            status = "업데이트 버전 비교 실패: \\(error.localizedDescription)"
+            record(status)
         }
     }
 
@@ -600,6 +675,7 @@ struct PublisherView: View {
                 Button("로그 복사") { model.copyLogs() }
             }
         }
+        .disabled(model.busy && model.status.contains("자동 업데이트"))
         .padding(20).frame(minWidth:760,minHeight:720,alignment:.topLeading)
         .onChange(of:model.selectedID) { _ in
             if let item=model.selected { editedTitle=item.title; editedDescription=item.description }
