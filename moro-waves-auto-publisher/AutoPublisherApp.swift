@@ -1,3 +1,5 @@
+struct AutoPublisherSettings: Codable { var playlistSelectionCount: Int = 10 }
+
 import SwiftUI
 import AppKit
 import UniformTypeIdentifiers
@@ -45,11 +47,46 @@ final class Studio: ObservableObject {
     @Published var metadataLanguage = "English"
     @Published var isAnalyzing = false
     @Published var isGeneratingImage = false
+    @Published var playlistSelectionCount = 10
+    @Published var playlistProgress = 0.0
+    @Published var isVideoRendering = false
+    @Published var songProgress = 0.0
+    @Published var songProgressLabel = "대기 중"
+    @Published var songTargetCount = 5
+    @Published var songCompletedCount = 0
+    private var progressTimer: Timer?
+    private var settingsURL: URL { FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("dailySong/AutomationData/settings.json") }
 
     init() {
         migrateProjectDataFolder()
         locateFFmpeg()
+        loadSettings()
+        refreshSongProgress()
+        progressTimer = Timer.scheduledTimer(withTimeInterval: 5, repeats: true) { [weak self] _ in Task { @MainActor in self?.refreshSongProgress() } }
         Task { await schedulerLoop() }
+    }
+
+    private func loadSettings() {
+        if let data = try? Data(contentsOf: settingsURL), let value = try? JSONDecoder().decode(AutoPublisherSettings.self, from: data) { playlistSelectionCount = min(30, max(1, value.playlistSelectionCount)) }
+    }
+    func setPlaylistSelectionCount(_ value: Int) {
+        playlistSelectionCount = min(30, max(1, value))
+        try? FileManager.default.createDirectory(at: settingsURL.deletingLastPathComponent(), withIntermediateDirectories: true)
+        if let data = try? JSONEncoder().encode(AutoPublisherSettings(playlistSelectionCount: playlistSelectionCount)) { try? data.write(to: settingsURL, options: .atomic) }
+    }
+    private func refreshSongProgress() {
+        let home = FileManager.default.homeDirectoryForCurrentUser
+        let countFile = home.appendingPathComponent(".config/dailysong/daily-count")
+        let count = Int((try? String(contentsOf: countFile, encoding: .utf8))?.trimmingCharacters(in: .whitespacesAndNewlines) ?? "") ?? 5
+        songTargetCount = min(5, max(1, count))
+        let formatter = ISO8601DateFormatter(); formatter.timeZone = TimeZone(identifier: "Asia/Seoul"); formatter.formatOptions = [.withFullDate]
+        let prefix = formatter.string(from: Date()) + "_"
+        let songs = home.appendingPathComponent("dailySong/Songs")
+        let files = (try? FileManager.default.contentsOfDirectory(at: songs, includingPropertiesForKeys: nil)) ?? []
+        songCompletedCount = files.filter { $0.pathExtension.lowercased() == "mp3" && $0.lastPathComponent.hasPrefix(prefix) }.count
+        songProgress = min(1, Double(songCompletedCount) / Double(songTargetCount))
+        let running = FileManager.default.fileExists(atPath: home.appendingPathComponent("dailySong/.daily-song.lock").path)
+        songProgressLabel = running ? "제작 중 · \(songCompletedCount)/\(songTargetCount)곡" : (songCompletedCount >= songTargetCount ? "오늘 목표 완료" : "대기 · \(songCompletedCount)/\(songTargetCount)곡")
     }
 
     private func schedulerLoop() async {
@@ -86,6 +123,14 @@ final class Studio: ObservableObject {
                 return
             }
 
+            if let ready = findReadyProject() {
+                automation.record("기존 프로젝트 우선", "완성된 미업로드 프로젝트를 먼저 업로드합니다.")
+                try await uploadAutomationProject(video: ready.video, project: ready.project)
+                try? FileManager.default.removeItem(at: pendingURL)
+                automation.finish(success: true, detail: "기존 프로젝트 업로드 완료")
+                status = "기존 프로젝트 업로드를 완료했습니다."
+                return
+            }
             let source = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("dailySong/Songs", isDirectory: true)
             try FileManager.default.createDirectory(at: source, withIntermediateDirectories: true)
             let supported = Set(["mp3", "m4a", "wav", "aac", "flac"])
@@ -99,16 +144,17 @@ final class Studio: ObservableObject {
                 .filter { (try? $0.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile) == true }
                 .filter { !usedPathSet.contains($0.standardizedFileURL.path) }
             automation.record("음원 검색", "Songs 폴더에서 사용 가능한 음원 \(candidates.count)곡 확인")
-            guard candidates.count >= 10 else {
-                automation.record("건너뜀", "미사용 음원이 10곡 미만입니다. 현재 \(candidates.count)곡이며 다음 주기에 재확인합니다.")
+            let requiredCount = playlistSelectionCount
+            guard candidates.count >= requiredCount else {
+                automation.record("건너뜀", "미사용 음원이 \(requiredCount)곡 미만입니다. 현재 \(candidates.count)곡이며 다음 주기에 재확인합니다.")
                 automation.finish(success: true, detail: "음원 부족으로 제작 건너뜀")
-                status = "미사용 음원이 10곡 미만이라 이번 실행은 건너뜁니다."
+                status = "미사용 음원이 \(requiredCount)곡 미만이라 이번 실행은 건너뜁니다."
                 return
             }
-
-            let selectedURLs = Array(candidates.shuffled().prefix(10))
+            playlistProgress = 0.05
+            let selectedURLs = Array(candidates.shuffled().prefix(requiredCount))
             tracks = selectedURLs.map { Track(url: $0, originalURL: $0) }
-            automation.record("음원 선정", "미사용 음원 10곡 무작위 선정 완료")
+            automation.record("음원 선정", "미사용 음원 \(requiredCount)곡 무작위 선정 완료")
             let key = apiKey.trimmingCharacters(in: .whitespacesAndNewlines)
             guard !key.isEmpty else {
                 throw NSError(domain: "Automation", code: 10, userInfo: [NSLocalizedDescriptionKey: "Gemini API 키가 없습니다. Playlist Studio에서 키를 저장하세요."])
@@ -116,15 +162,17 @@ final class Studio: ObservableObject {
 
             var analyses: [String] = []
             for (index, url) in selectedURLs.enumerated() {
-                status = "자동 분석 중 \(index + 1)/10"
-                automation.record("트랙 분석", "\(index + 1)/10 \(url.lastPathComponent)")
+                status = "자동 분석 중 \(index + 1)/\(requiredCount)"
+                playlistProgress = 0.05 + 0.65 * Double(index) / Double(requiredCount)
+                automation.record("트랙 분석", "\(index + 1)/\(requiredCount) 트랙 분석")
                 let result = try await GeminiService.analyzeAudio(url: url, key: key)
                 tracks[index].analysis = result
                 analyses.append(result)
             }
 
             status = "플레이리스트 제목·설명 생성 중..."
-            automation.record("메타데이터", "10곡 분석 결과로 YouTube 메타데이터 생성")
+            playlistProgress = 0.78
+            automation.record("메타데이터", "\(requiredCount)곡 분석 결과로 YouTube 메타데이터 생성")
             metadataJSON = try await GeminiService.createPlaylistMetadata(analyses: analyses, key: key)
             guard let metadataData = metadataJSON.data(using: .utf8),
                   let metadata = try JSONSerialization.jsonObject(with: metadataData) as? [String: Any] else {
@@ -152,13 +200,16 @@ final class Studio: ObservableObject {
                 }
             } catch { automation.record("번역 경고", "한국어 번역 실패, 영어 메타데이터로 계속 진행: \(error.localizedDescription)") }
 
+            playlistProgress = 1.0
             status = "플레이리스트 배경 이미지 생성 중..."
             automation.record("배경 이미지", "Cloudflare 무료 이미지 생성 우선, 실패 시 Gemini 사용")
             let image = try await createAutomationBackground(key: key)
             background = image
             status = "영상 렌더링 중..."
+            isVideoRendering = true
             automation.record("영상 제작", "FFmpeg MP4 및 오디오 비주얼라이저 생성")
             let result = try await renderAutomationVideo(background: image)
+            isVideoRendering = false
             try FileManager.default.createDirectory(at: pendingURL.deletingLastPathComponent(), withIntermediateDirectories: true)
             try result.video.path.write(to: pendingURL, atomically: true, encoding: .utf8)
             automation.record("영상 제작 완료", result.video.path)
@@ -168,10 +219,25 @@ final class Studio: ObservableObject {
             automation.finish(success: true, detail: "영상 제작 및 YouTube 공개 업로드 완료")
             status = "자동 플레이리스트 제작 및 공개 업로드 완료."
         } catch {
+            isVideoRendering = false
             automation.record("오류 상세", String(reflecting: error))
             automation.finish(success: false, detail: error.localizedDescription)
             status = "자동화 실패: \(error.localizedDescription)"
         }
+    }
+
+    private func findReadyProject() -> (project: URL, video: URL)? {
+        let root = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("dailySong/PlaylistStudioData", isDirectory: true)
+        let folders = (try? FileManager.default.contentsOfDirectory(at: root, includingPropertiesForKeys: nil, options: [.skipsHiddenFiles])) ?? []
+        for project in folders.sorted(by: { $0.lastPathComponent > $1.lastPathComponent }) {
+            let marker = project.appendingPathComponent("youtube-video-id.txt")
+            if let id = try? String(contentsOf: marker, encoding: .utf8), !id.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { continue }
+            let metadata = project.appendingPathComponent("playlist-metadata.json")
+            let output = project.appendingPathComponent("output")
+            guard FileManager.default.fileExists(atPath: metadata.path), let videos = try? FileManager.default.contentsOfDirectory(at: output, includingPropertiesForKeys: nil), let video = videos.first(where: { $0.pathExtension.lowercased() == "mp4" }), ((try? FileManager.default.attributesOfItem(atPath: video.path)[.size] as? NSNumber)?.intValue ?? 0) > 0 else { continue }
+            return (project, video)
+        }
+        return nil
     }
 
     private func createAutomationBackground(key: String) async throws -> URL {
@@ -767,7 +833,8 @@ struct ContentView: View {
 
             GroupBox("자동 플레이리스트") {
                 VStack(alignment: .leading, spacing: 12) {
-                    Text("미사용 음원 10곡을 자동으로 선정해 영상을 제작하고 YouTube에 공개 업로드합니다.")
+                    HStack { Text("플레이리스트 선곡 수"); Spacer(); Stepper("\(studio.playlistSelectionCount)곡", value: Binding(get: { studio.playlistSelectionCount }, set: { studio.setPlaylistSelectionCount($0) }), in: 1...30).frame(width: 130) }
+                    Text("설정한 곡 수만큼 미사용 음원을 무작위로 선정해 영상을 제작하고 YouTube에 공개 업로드합니다.")
                         .font(.callout)
                     HStack {
                         VStack(alignment: .leading, spacing: 5) {
@@ -801,9 +868,10 @@ struct ContentView: View {
                         .font(.callout)
                         .foregroundStyle(studio.status.contains("실패") ? .red : .primary)
                         .textSelection(.enabled)
-                    if automation.isRunning {
-                        ProgressView()
-                            .progressViewStyle(.linear)
+                    VStack(alignment: .leading, spacing: 9) {
+                        VStack(alignment: .leading, spacing: 3) { HStack { Text("노래 제작"); Spacer(); Text(studio.songProgressLabel).foregroundStyle(.secondary) }.font(.caption); ProgressView(value: studio.songProgress).progressViewStyle(.linear) }
+                        VStack(alignment: .leading, spacing: 3) { HStack { Text("플레이리스트 제작"); Spacer(); Text("\(Int(studio.playlistProgress * 100))%").foregroundStyle(.secondary) }.font(.caption); ProgressView(value: studio.playlistProgress).progressViewStyle(.linear) }
+                        VStack(alignment: .leading, spacing: 3) { HStack { Text("영상 제작"); Spacer(); Text(studio.isVideoRendering ? "렌더링 중" : "대기 중").foregroundStyle(.secondary) }.font(.caption); if studio.isVideoRendering { ProgressView().progressViewStyle(.linear) } else { ProgressView(value: 0).progressViewStyle(.linear) } }
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
