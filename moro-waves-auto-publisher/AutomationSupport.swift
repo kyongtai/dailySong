@@ -24,7 +24,7 @@ final class AutomationRunStore: ObservableObject {
         if let data = try? Data(contentsOf: stateURL),
            let state = try? JSONDecoder().decode(SavedState.self, from: data) {
             lastRunAt = state.lastRunAt
-            nextRunAt = state.runInProgress ? Date() : state.nextRunAt
+            nextRunAt = state.nextRunAt
             needsRecovery = state.runInProgress
             if state.runInProgress {
                 append("[복구 대기] 이전 실행이 정상 종료되지 않았습니다. 앱 시작 후 미완료 작업을 복구합니다.")
@@ -42,11 +42,30 @@ final class AutomationRunStore: ObservableObject {
         needsRecovery = false
         let now = Date()
         lastRunAt = now
-        // 수동/정기 실행 모두 실행 시작 시점을 기준으로 다음 3일 주기를 다시 계산합니다.
-        nextRunAt = now.addingTimeInterval(interval)
+        // 정기 실행은 기존 일정에서 3일 간격으로 오전 9시에 고정합니다.
+        // 수동 실행과 복구 실행은 다음 정기 실행 시각을 변경하지 않습니다.
+        if trigger == "정기 실행" {
+            let base = nextRunAt ?? now
+            let advanced = Calendar.current.date(byAdding: .day, value: 3, to: base) ?? now.addingTimeInterval(interval)
+            var parts = Calendar.current.dateComponents([.year, .month, .day], from: advanced)
+            parts.hour = 9; parts.minute = 0; parts.second = 0
+            var next = Calendar.current.date(from: parts) ?? advanced
+            while next <= now {
+                let later = Calendar.current.date(byAdding: .day, value: 3, to: next) ?? next.addingTimeInterval(interval)
+                parts = Calendar.current.dateComponents([.year, .month, .day], from: later)
+                parts.hour = 9; parts.minute = 0; parts.second = 0
+                next = Calendar.current.date(from: parts) ?? later
+            }
+            nextRunAt = next
+        } else if nextRunAt == nil {
+            let afterInterval = now.addingTimeInterval(interval)
+            var parts = Calendar.current.dateComponents([.year, .month, .day], from: afterInterval)
+            parts.hour = 9; parts.minute = 0; parts.second = 0
+            nextRunAt = Calendar.current.date(from: parts) ?? afterInterval
+        }
         saveState()
-        append("[시작] 실행 유형: \(trigger)")
-        append("[일정] 다음 실행 예정: \(Self.dateText(nextRunAt!))")
+        append("[시작] 실행 유형: \\(trigger)")
+        if let nextRunAt { append("[일정] 다음 정기 실행 예정: \\(Self.dateText(nextRunAt))") }
     }
 
     func finish(success: Bool, detail: String) {
