@@ -943,6 +943,25 @@ final class Studio: ObservableObject {
     }
 }
 
+struct StatusProgressBar: View {
+    var value: Double
+
+    var body: some View {
+        GeometryReader { geometry in
+            let progress = min(1, max(0, value))
+            ZStack(alignment: .leading) {
+                Capsule().fill(Color.secondary.opacity(0.20))
+                if progress > 0 {
+                    Capsule()
+                        .fill(Color.accentColor)
+                        .frame(width: geometry.size.width * progress)
+                }
+            }
+        }
+        .frame(height: 8)
+    }
+}
+
 struct ContentView: View {
     @Environment(\.openWindow) private var openWindow
     @Environment(\.dismiss) private var dismiss
@@ -1049,18 +1068,18 @@ struct ContentView: View {
                     HStack(alignment: .top, spacing: 14) {
                         VStack(alignment: .leading, spacing: 5) {
                             HStack { Text("플레이리스트 제작"); Spacer(minLength: 4); Text("\(Int(studio.playlistProgress * 100))%").foregroundStyle(.secondary) }.font(.caption)
-                            ProgressView(value: studio.playlistProgress).progressViewStyle(.linear)
+                            StatusProgressBar(value: studio.playlistProgress)
                         }
                         .frame(maxWidth: .infinity, alignment: .leading)
                         VStack(alignment: .leading, spacing: 5) {
                             HStack { Text("영상 제작"); Spacer(minLength: 4); Text(studio.videoStatus).foregroundStyle(.secondary) }.font(.caption)
-                            ProgressView(value: studio.videoProgress).progressViewStyle(.linear)
+                            StatusProgressBar(value: studio.videoProgress)
                             Text(studio.videoProgressLabel).font(.caption2).foregroundStyle(.secondary).lineLimit(1)
                         }
                         .frame(maxWidth: .infinity, alignment: .leading)
                         VStack(alignment: .leading, spacing: 5) {
                             HStack { Text("YouTube 업로드"); Spacer(minLength: 4); Text(studio.uploadStatus).foregroundStyle(.secondary) }.font(.caption)
-                            ProgressView(value: studio.uploadProgress).progressViewStyle(.linear)
+                            StatusProgressBar(value: studio.uploadProgress)
                         }
                         .frame(maxWidth: .infinity, alignment: .leading)
                     }
