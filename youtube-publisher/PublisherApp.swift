@@ -112,7 +112,7 @@ struct PublishProject: Identifiable {
                     self.showUpdateProgress = false
                     self.busy = false
                     self.status = "업데이트에 실패했습니다. 기존 앱으로 계속 실행합니다. 로그를 확인하세요."
-                    self.record("업데이트 프로세스 종료 코드: \\(finished.terminationStatus)")
+                    self.record("업데이트 프로세스 종료 코드: \(finished.terminationStatus)")
                 }
             }
             try process.run()
