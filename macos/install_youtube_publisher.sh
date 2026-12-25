@@ -10,10 +10,13 @@ command -v swiftc >/dev/null || { echo "Xcode Command Line Tools가 필요합니
 mkdir -p "$HOME/Applications"
 
 # 새 앱을 먼저 빌드한다. 빌드 실패 시 현재 실행 중인 앱은 건드리지 않는다.
+echo "앱 빌드를 시작합니다."
 bash "$ROOT/youtube-publisher/build.sh"
+echo "앱 빌드가 완료되었습니다."
 [[ -x "$BUILT/Contents/MacOS/MoroWavesYouTubePublisher" ]] || { echo "빌드 실패"; exit 1; }
 
 # 실행 중인 기존 앱을 정상 종료한 뒤 교체해 중복 실행과 구버전 프로세스를 방지한다.
+echo "기존 앱을 종료하고 새 버전을 설치합니다."
 if pgrep -f "$EXECUTABLE" >/dev/null 2>&1; then
   osascript -e "tell application id \"$BUNDLE_ID\" to quit" >/dev/null 2>&1 || true
   for _ in {1..30}; do
