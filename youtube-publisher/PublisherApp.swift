@@ -164,7 +164,7 @@ struct PublishProject: Identifiable {
             compare.waitUntilExit()
             let data = output.fileHandleForReading.readDataToEndOfFile()
             let counts = String(data: data, encoding: .utf8)?
-                .split(whereSeparator: \\.isWhitespace)
+                .split(whereSeparator: \.isWhitespace)
                 .compactMap { Int($0) } ?? []
             guard compare.terminationStatus == 0, counts.count == 2 else {
                 status = "업데이트 버전을 비교하지 못했습니다. 현재 버전으로 실행합니다."
