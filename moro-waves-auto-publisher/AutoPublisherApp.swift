@@ -979,22 +979,23 @@ struct ContentView: View {
                         .font(.callout)
                         .foregroundStyle(studio.status.contains("실패") ? .red : .primary)
                         .textSelection(.enabled)
-                    VStack(alignment: .leading, spacing: 10) {
-                        VStack(alignment: .leading, spacing: 3) {
-                            HStack { Text("플레이리스트 제작"); Spacer(); Text("\(Int(studio.playlistProgress * 100))%").foregroundStyle(.secondary) }.font(.caption)
+                    HStack(alignment: .top, spacing: 14) {
+                        VStack(alignment: .leading, spacing: 5) {
+                            HStack { Text("플레이리스트 제작"); Spacer(minLength: 4); Text("\(Int(studio.playlistProgress * 100))%").foregroundStyle(.secondary) }.font(.caption)
                             ProgressView(value: studio.playlistProgress).progressViewStyle(.linear)
                         }
-                        HStack(alignment: .top, spacing: 16) {
-                            VStack(alignment: .leading, spacing: 3) {
-                                HStack { Text("영상 제작"); Spacer(); Text(studio.videoStatus).foregroundStyle(.secondary) }.font(.caption)
-                                ProgressView(value: studio.videoProgress).progressViewStyle(.linear)
-                                Text(studio.videoProgressLabel).font(.caption2).foregroundStyle(.secondary)
-                            }
-                            VStack(alignment: .leading, spacing: 3) {
-                                HStack { Text("YouTube 업로드"); Spacer(); Text(studio.uploadStatus).foregroundStyle(.secondary) }.font(.caption)
-                                ProgressView(value: studio.uploadProgress).progressViewStyle(.linear)
-                            }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        VStack(alignment: .leading, spacing: 5) {
+                            HStack { Text("영상 제작"); Spacer(minLength: 4); Text(studio.videoStatus).foregroundStyle(.secondary) }.font(.caption)
+                            ProgressView(value: studio.videoProgress).progressViewStyle(.linear)
+                            Text(studio.videoProgressLabel).font(.caption2).foregroundStyle(.secondary).lineLimit(1)
                         }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        VStack(alignment: .leading, spacing: 5) {
+                            HStack { Text("YouTube 업로드"); Spacer(minLength: 4); Text(studio.uploadStatus).foregroundStyle(.secondary) }.font(.caption)
+                            ProgressView(value: studio.uploadProgress).progressViewStyle(.linear)
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
