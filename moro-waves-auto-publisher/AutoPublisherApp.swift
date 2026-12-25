@@ -99,6 +99,7 @@ final class Studio: ObservableObject {
     }
 
     func runAutomationCycle(trigger: String = "수동 실행") async {
+        let isRecoveryRun = automation.needsRecovery
         do { try automation.begin(trigger: trigger) }
         catch { status = error.localizedDescription; return }
         status = "자동 플레이리스트 실행을 시작합니다."
@@ -148,7 +149,7 @@ final class Studio: ObservableObject {
             let automationData = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("dailySong/AutomationData", isDirectory: true)
             let selectionCheckpoint = automationData.appendingPathComponent("in-progress-selected-paths.txt")
             let analysisCheckpoint = automationData.appendingPathComponent("in-progress-analyses.json")
-            let savedSelection = automation.needsRecovery
+            let savedSelection = isRecoveryRun
                 ? ((try? String(contentsOf: selectionCheckpoint, encoding: .utf8)) ?? "").split(separator: "\n").map { URL(fileURLWithPath: String($0)) }.filter { FileManager.default.fileExists(atPath: $0.path) }
                 : []
             let selectedURLs: [URL]
