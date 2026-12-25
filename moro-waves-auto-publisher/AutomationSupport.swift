@@ -160,7 +160,18 @@ enum AutomaticYouTubePublisher {
         return token
     }
 
-    private static func verifyChannel(token: String) async throws {
+    struct ChannelInfo: Sendable {
+        let id: String
+        let name: String
+        let thumbnail: String
+    }
+
+    static func accountInfo() async throws -> ChannelInfo {
+        let token = try await accessToken()
+        return try await fetchChannel(token: token)
+    }
+
+    private static func fetchChannel(token: String) async throws -> ChannelInfo {
         var request = URLRequest(url: URL(string: "https://www.googleapis.com/youtube/v3/channels?part=snippet&mine=true")!)
         request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
         let (data, response) = try await URLSession.shared.data(for: request)
@@ -169,14 +180,23 @@ enum AutomaticYouTubePublisher {
             throw NSError(domain: "AutoYouTube", code: status, userInfo: [NSLocalizedDescriptionKey: "YouTube 채널 권한 확인 실패 (HTTP \(status)): \(String(data: data, encoding: .utf8) ?? "")"])
         }
         let json = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] ?? [:]
-        guard let items = json["items"] as? [[String: Any]], !items.isEmpty else {
+        guard let item = (json["items"] as? [[String: Any]])?.first,
+              let id = item["id"] as? String,
+              let snippet = item["snippet"] as? [String: Any] else {
             throw NSError(domain: "AutoYouTube", code: 404, userInfo: [NSLocalizedDescriptionKey: "인증된 Google 계정에서 YouTube 채널을 찾지 못했습니다."])
         }
+        let thumbnails = snippet["thumbnails"] as? [String: Any] ?? [:]
+        let image = (thumbnails["default"] as? [String: Any]) ?? (thumbnails["medium"] as? [String: Any])
+        return ChannelInfo(
+            id: id,
+            name: snippet["title"] as? String ?? "이름 없는 채널",
+            thumbnail: image?["url"] as? String ?? ""
+        )
     }
 
     static func upload(video: URL, project: URL, title: String, description: String, tags: [String], thumbnail: URL?, progress: @MainActor @escaping (Double) -> Void = { _ in }) async throws -> String {
         let token = try await accessToken()
-        try await verifyChannel(token: token)
+        _ = try await fetchChannel(token: token)
         let size = (try FileManager.default.attributesOfItem(atPath: video.path)[.size] as? NSNumber)?.int64Value ?? 0
         guard size > 0 else {
             throw NSError(domain: "AutoYouTube", code: 1, userInfo: [NSLocalizedDescriptionKey: "업로드할 MP4 파일이 비어 있습니다."])
