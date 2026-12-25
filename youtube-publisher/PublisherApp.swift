@@ -26,6 +26,20 @@ struct PublishProject: Identifiable {
     @Published var publishAt = ""
     @Published var busy = false
     @Published var log = ""
+    @Published var diagnostics = ""
+
+    func record(_ message: String) {
+        let line = "[\\(Date())] \\(message)"
+        diagnostics = diagnostics.isEmpty ? line : diagnostics + "\\n" + line
+        if diagnostics.count > 12000 { diagnostics = String(diagnostics.suffix(12000)) }
+    }
+
+    func copyLogs() {
+        let text = "상태: \\(status)\\n\\n진단 로그:\\n\\(diagnostics)\\n\\n업로드 이력:\\n\\(log)"
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(text, forType: .string)
+        status = "로그를 클립보드에 복사했습니다."
+    }
     private var clientID = ""
     private var accessToken = ""
     private var refreshToken = ""
@@ -123,6 +137,7 @@ struct PublishProject: Identifiable {
             clientID = id
             saveSecret(id, account: "client_id")
             status = "OAuth 클라이언트 등록 완료. Google 계정을 연결하세요."
+            record("OAuth JSON 등록 완료: \\(url.lastPathComponent)")
         } catch { status = "OAuth 파일 읽기 실패: \(error.localizedDescription)" }
     }
 
@@ -379,7 +394,7 @@ struct PublisherView: View {
                 }
                 Spacer()
                 Button("업데이트") { model.updateClient() }.disabled(model.busy)
-                Button("OAuth JSON 불러오기") { showOAuthPicker=true }
+                Button("OAuth JSON 불러오기") { showOAuthPicker=true; showVideoPicker=false }
                 Button(model.connected ? "Google 연결됨" : "Google 계정 연결") { model.connectGoogle() }.disabled(model.busy)
             }
             Divider()
@@ -387,7 +402,7 @@ struct PublisherView: View {
                 Text("완성 프로젝트").font(.headline)
                 Spacer()
                 Button("새로고침") { model.scanProjects() }
-                Button("MP4 직접 선택") { showVideoPicker=true }
+                Button("MP4 직접 선택") { showVideoPicker=true; showOAuthPicker=false }
             }
             List(selection:$model.selectedID) {
                 ForEach(model.projects) { item in
@@ -430,17 +445,37 @@ struct PublisherView: View {
             }
             if model.busy { ProgressView(value:model.progress).progressViewStyle(.linear) }
             Text(model.status).font(.callout).textSelection(.enabled)
-            if !model.log.isEmpty { Text(model.log).font(.caption).foregroundStyle(.secondary).lineLimit(3) }
+            HStack {
+                if !model.log.isEmpty { Text(model.log).font(.caption).foregroundStyle(.secondary).lineLimit(2) }
+                Spacer()
+                Button("로그 복사") { model.copyLogs() }
+            }
         }
         .padding(20).frame(minWidth:760,minHeight:720,alignment:.topLeading)
         .onChange(of:model.selectedID) { _ in
             if let item=model.selected { editedTitle=item.title; editedDescription=item.description }
         }
-        .fileImporter(isPresented:$showOAuthPicker,allowedContentTypes:[.json]) { result in
-            if case .success(let url)=result { model.importOAuthJSON(url) }
-        }
-        .fileImporter(isPresented:$showVideoPicker,allowedContentTypes:[.movie,.mpeg4Movie]) { result in
-            if case .success(let url)=result { model.importManualVideo(url) }
+        .fileImporter(
+            isPresented: Binding(
+                get: { showOAuthPicker || showVideoPicker },
+                set: { if !$0 { showOAuthPicker = false; showVideoPicker = false } }
+            ),
+            allowedContentTypes: [.json, .movie, .mpeg4Movie]
+        ) { result in
+            let wasOAuthPicker = showOAuthPicker
+            showOAuthPicker = false
+            showVideoPicker = false
+            switch result {
+            case .success(let url):
+                if wasOAuthPicker || url.pathExtension.lowercased() == "json" {
+                    model.importOAuthJSON(url)
+                } else {
+                    model.importManualVideo(url)
+                }
+            case .failure(let error):
+                model.status = "파일 선택 실패: \\(error.localizedDescription)"
+                model.record("파일 선택 실패: \\(error.localizedDescription)")
+            }
         }
     }
 }
