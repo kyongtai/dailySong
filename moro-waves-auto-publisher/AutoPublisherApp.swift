@@ -59,6 +59,7 @@ final class Studio: ObservableObject {
     @Published var uploadStatus = "대기 중"
     @Published var isUpdating = false
     @Published var updateMessage = "업데이트 준비 중..."
+    private var updateProcess: Process?
     @Published var songProgress = 0.0
     @Published var songProgressLabel = "대기 중"
     @Published var songTargetCount = 5
@@ -121,9 +122,17 @@ final class Studio: ObservableObject {
         guard isUpdating else { return }
         let logURL = FileManager.default.homeDirectoryForCurrentUser
             .appendingPathComponent("dailySong/AutomationData/auto-publisher-update.log")
-        guard let content = try? String(contentsOf: logURL, encoding: .utf8),
-              let lastLine = content.split(separator: "\n").last else { return }
-        updateMessage = String(lastLine)
+        if let content = try? String(contentsOf: logURL, encoding: .utf8),
+           let lastLine = content.split(separator: "\n").last {
+            updateMessage = String(lastLine)
+        }
+        if let process = updateProcess, !process.isRunning {
+            isUpdating = false
+            updateMessage = process.terminationStatus == 0
+                ? "업데이트 완료. 새 버전이 실행됩니다."
+                : "업데이트 실패. 로그를 확인하세요."
+            updateProcess = nil
+        }
     }
 
     private func schedulerLoop() async {
@@ -915,16 +924,10 @@ final class Studio: ObservableObject {
             let output = try FileHandle(forWritingTo: logURL)
             process.standardOutput = output
             process.standardError = output
-            process.terminationHandler = { [weak self] process in
-                Task { @MainActor in
-                    self?.isUpdating = false
-                    self?.updateMessage = process.terminationStatus == 0 ? "업데이트 완료. 새 버전이 실행됩니다." : "업데이트 실패. 로그를 확인하세요."
-                }
-                try? output.close()
-            }
             isUpdating = true
             updateMessage = "GitHub에서 최신 버전을 확인하고 있습니다..."
             try process.run()
+            updateProcess = process
         } catch {
             isUpdating = false
             status = "업데이트 시작 실패: \(error.localizedDescription)"
