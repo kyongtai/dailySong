@@ -43,6 +43,7 @@ struct PublishProject: Identifiable {
         NSPasteboard.general.setString(text, forType: .string)
         status = "로그를 클립보드에 복사했습니다."
     }
+    private var uploadedProjectPaths = Set<String>()
     private var clientID = ""
     private var clientSecret = ""
     private var accessToken = ""
@@ -56,6 +57,7 @@ struct PublishProject: Identifiable {
     init() {
         loadTokens()
         loadHistory()
+        loadUploadedProjects()
         scanProjects()
         if !refreshToken.isEmpty {
             Task {
@@ -118,6 +120,7 @@ struct PublishProject: Identifiable {
             let output = folder.appendingPathComponent("output")
             guard let files = try? FileManager.default.contentsOfDirectory(at: output, includingPropertiesForKeys: nil),
                   let video = files.first(where: { $0.pathExtension.lowercased() == "mp4" }),
+                  !uploadedProjectPaths.contains(video.standardizedFileURL.path),
                   let data = try? Data(contentsOf: metadataURL),
                   let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { continue }
             let title = (json["playlist_title"] as? String) ?? video.deletingPathExtension().lastPathComponent
@@ -222,6 +225,10 @@ struct PublishProject: Identifiable {
                 if let thumb = project.thumbnail { try? await YouTubeUploader.setThumbnail(thumb, videoID: videoID, token: token) }
                 status = "업로드 완료: https://www.youtube.com/watch?v=\(videoID)"
                 appendHistory(title:title, videoID:videoID)
+                markProjectAsUploaded(project)
+                projects.removeAll { $0.video.standardizedFileURL.path == project.video.standardizedFileURL.path }
+                selectedID = projects.first?.id
+                status = "업로드 완료. 해당 프로젝트를 목록에서 제외했습니다: https://www.youtube.com/watch?v=\(videoID)"
             } catch {
                 if isInsufficientScope(error) {
                     connected = false
@@ -316,6 +323,24 @@ struct PublishProject: Identifiable {
     }
     private func loadHistory() {
         log = (try? String(contentsOf:historyURL,encoding:.utf8)) ?? ""
+    }
+    private var uploadedProjectsURL: URL {
+        FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("dailySong/YouTubePublisherData/uploaded-projects.txt")
+    }
+    private func loadUploadedProjects() {
+        let saved = (try? String(contentsOf: uploadedProjectsURL, encoding: .utf8)) ?? ""
+        uploadedProjectPaths = Set(saved.split(separator: "\n").map(String.init))
+    }
+    private func markProjectAsUploaded(_ project: PublishProject) {
+        let path = project.video.standardizedFileURL.path
+        uploadedProjectPaths.insert(path)
+        do {
+            try FileManager.default.createDirectory(at: uploadedProjectsURL.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try uploadedProjectPaths.sorted().joined(separator: "\n").write(to: uploadedProjectsURL, atomically: true, encoding: .utf8)
+            record("업로드 완료 프로젝트를 목록 제외 대상으로 저장했습니다.")
+        } catch {
+            record("업로드 완료 프로젝트 목록 저장 실패: \(error.localizedDescription)")
+        }
     }
     private func appendHistory(title:String, videoID:String) {
         let entry = "\(Date()) · \(title) · https://youtu.be/\(videoID)"
