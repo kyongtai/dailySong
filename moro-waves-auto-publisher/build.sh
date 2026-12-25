@@ -19,7 +19,9 @@ done
 /usr/bin/swiftc -O -parse-as-library "$ROOT/AutoPublisherApp.swift" "$ROOT/GeminiService.swift" "$ROOT/AutomationSupport.swift" -o "$APP/Contents/MacOS/$EXECUTABLE" -framework SwiftUI -framework AppKit -framework Security -framework AVFoundation
 cp "$ROOT/Info.plist" "$APP/Contents/Info.plist"
 chmod 755 "$APP/Contents/MacOS/$EXECUTABLE"
-/usr/bin/codesign --force --deep --sign - "$APP"
+SIGNING_IDENTITY="$(bash "$ROOT/../macos/ensure_auto_publisher_signing.sh")"
+echo "Persistent signing identity: $SIGNING_IDENTITY"
+/usr/bin/codesign --force --deep --sign "$SIGNING_IDENTITY" "$APP"
 /usr/bin/codesign --verify --deep --strict "$APP"
 /usr/bin/plutil -lint "$APP/Contents/Info.plist"
 echo "Built and verified: $APP"
