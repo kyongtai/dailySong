@@ -76,7 +76,7 @@ final class Studio: ObservableObject {
         migrateProjectDataFolder()
         locateFFmpeg()
         loadSettings()
-        progressTimer = Timer.scheduledTimer(withTimeInterval: 5, repeats: true) { [weak self] _ in Task { @MainActor in self?.refreshVideoProgress(); self?.refreshUpdateStatus() } }
+        progressTimer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in Task { @MainActor in self?.refreshVideoProgress(); self?.refreshUpdateStatus() } }
         Task { await refreshGoogleConnection() }
         Task { await schedulerLoop() }
     }
@@ -127,7 +127,7 @@ final class Studio: ObservableObject {
         return String(format: "%02d:%02d", value / 60, value % 60)
     }
 
-    private func refreshUpdateStatus() {
+    func refreshUpdateStatus() {
         guard isUpdating else { return }
         let logURL = FileManager.default.homeDirectoryForCurrentUser
             .appendingPathComponent("dailySong/AutomationData/auto-publisher-update.log")
@@ -947,13 +947,15 @@ final class Studio: ObservableObject {
             process.executableURL = URL(fileURLWithPath: "/bin/bash")
             process.arguments = [script.path]
             process.currentDirectoryURL = root
-            let output = try FileHandle(forWritingTo: logURL)
-            process.standardOutput = output
-            process.standardError = output
+            updateLogText = "업데이트를 준비합니다...\\n"
+            let nullOutput = FileHandle.nullDevice
+            process.standardOutput = nullOutput
+            process.standardError = nullOutput
             isUpdating = true
             updateMessage = "GitHub에서 최신 버전을 확인하고 있습니다..."
             try process.run()
             updateProcess = process
+            refreshUpdateStatus()
         } catch {
             isUpdating = false
             status = "업데이트 시작 실패: \(error.localizedDescription)"
