@@ -881,10 +881,14 @@ final class Studio: ObservableObject {
     }
 
     func updateApp() {
+        guard !automation.isRunning else {
+            status = "자동화 실행 중에는 업데이트할 수 없습니다. 작업 완료 후 다시 시도하세요."
+            return
+        }
         let root = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("dailySong")
-        let script = root.appendingPathComponent("macos/update_moro_waves_client.sh")
+        let script = root.appendingPathComponent("macos/update_moro_waves_auto_publisher.sh")
         guard FileManager.default.fileExists(atPath: script.path) else {
-            status = "업데이트 파일을 찾을 수 없습니다. ~/dailySong 저장소 위치를 확인하세요."
+            status = "Auto Publisher 업데이트 파일을 찾을 수 없습니다. ~/dailySong 저장소 위치를 확인하세요."
             return
         }
         do {
@@ -921,7 +925,7 @@ struct ContentView: View {
                     Text("AUTO PUBLISHER").font(.caption).tracking(3).foregroundStyle(.secondary)
                 }
                 Spacer()
-                Button("업데이트") { studio.updateApp() }
+                Button("업데이트") { studio.updateApp() }.disabled(automation.isRunning)
             }
 
             GroupBox("자동 플레이리스트") {
