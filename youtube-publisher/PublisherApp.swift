@@ -22,7 +22,6 @@ struct PublishProject: Identifiable {
     @Published var status = "완성된 Playlist Studio 프로젝트를 검색합니다."
     @Published var connected = false
     @Published var privacy = "private"
-    @Published var publishAt = ""
     @Published var progress = 0.0
     @Published var publishAt = ""
     @Published var busy = false
@@ -307,7 +306,7 @@ enum YouTubeUploader {
     }
 
     static func setThumbnail(_ image:URL,videoID:String,token:String) async throws {
-        var req=URLRequest(url:URL(string:"https://www.googleapis.com/upload/youtube/v3/thumbnails/set?videoId=\(videoID)")!)
+        var req=URLRequest(url:URL(string:"https://www.googleapis.com/upload/youtube/v3/thumbnails/set?uploadType=media&videoId=\(videoID)")!)
         req.httpMethod="POST"; req.setValue("Bearer \(token)",forHTTPHeaderField:"Authorization")
         let data=try Data(contentsOf:image)
         req.setValue(image.pathExtension.lowercased()=="png" ? "image/png":"image/jpeg",forHTTPHeaderField:"Content-Type")
