@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0c1015"><title>MORO WAVES · Publisher</title>
+<style>
+:root{color-scheme:dark;--bg:#0c1015;--panel:#141a22;--panel2:#19212b;--line:#27313d;--muted:#8b98a8;--text:#edf2f7;--mint:#9ce4ca;--amber:#f1c27b;--red:#f18d8d}
+*{box-sizing:border-box}body{margin:0;background:radial-gradient(ellipse at 80% -10%,#233b3a 0,transparent 36%),var(--bg);color:var(--text);font:15px/1.5 -apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo",sans-serif}
+.wrap{max-width:760px;margin:auto;padding:24px 18px 44px}.top{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:24px}.brand{font-size:13px;letter-spacing:.18em;color:var(--mint);font-weight:800}.sub{color:var(--muted);font-size:12px;margin-top:3px}.pill{border:1px solid #6a5532;color:var(--amber);border-radius:99px;padding:6px 10px;font-size:11px;white-space:nowrap}
+h1{font-size:25px;line-height:1.2;margin:0 0 7px;letter-spacing:-.04em}.intro{color:var(--muted);font-size:13px;margin-bottom:20px}
+.card{background:linear-gradient(145deg,#18212a,#121820);border:1px solid var(--line);border-radius:18px;padding:18px;margin:12px 0;box-shadow:0 12px 32px #0002}.row{display:flex;align-items:center;justify-content:space-between;gap:12px}.eyebrow{font-size:11px;color:var(--muted);letter-spacing:.08em;text-transform:uppercase}.state{display:flex;align-items:center;gap:8px;font-weight:700}.dot{width:8px;height:8px;border-radius:50%;background:var(--amber);box-shadow:0 0 12px #f1c27b88}.big{font-size:22px;font-weight:750;letter-spacing:-.04em;margin:10px 0 3px}.muted{color:var(--muted);font-size:12px}.bar{height:8px;background:#28323d;border-radius:20px;overflow:hidden;margin:15px 0 8px}.bar span{display:block;width:65%;height:100%;background:linear-gradient(90deg,#72cbb0,#b6f1d8);border-radius:20px}.percent{font-variant-numeric:tabular-nums;font-size:14px;font-weight:700}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}.metric{background:var(--panel2);border:1px solid var(--line);border-radius:14px;padding:14px}.metric strong{display:block;font-size:19px;margin-top:5px}.section-title{font-size:14px;font-weight:750;margin:0 0 12px}.step{display:flex;gap:12px;padding:11px 0;border-bottom:1px solid #27313d}.step:last-child{border:0;padding-bottom:0}.num{width:25px;height:25px;border-radius:9px;background:#26343a;color:var(--mint);display:grid;place-items:center;font-size:11px;font-weight:800;flex:none}.step b{display:block;font-size:13px}.step small{color:var(--muted);font-size:11px}.ok{color:var(--mint)}.wait{color:var(--amber)}
+.track{display:flex;justify-content:space-between;gap:12px;padding:9px 0;border-bottom:1px solid #27313d;font-size:12px}.track:last-child{border:0}.track span:last-child{color:var(--muted);white-space:nowrap}
+.actions{display:flex;gap:9px;margin-top:15px}.btn{border:1px solid #3c4b58;background:#202b35;color:var(--text);border-radius:12px;padding:12px 14px;font-weight:700;font-size:13px;flex:1;text-align:center}.btn.primary{background:var(--mint);color:#10201b;border-color:var(--mint)}.btn:disabled{opacity:.5}
+.notice{border:1px solid #51432e;background:#211d17;color:#d8c39f;padding:12px 14px;border-radius:13px;font-size:11px;margin-top:14px}
+footer{text-align:center;color:#657181;font-size:10px;margin-top:22px}
+@media(min-width:600px){.wrap{padding-top:36px}.hero{display:grid;grid-template-columns:1.2fr .8fr;gap:12px}.hero .card{margin:0}.big{font-size:26px}}
+</style>
+</head>
+<body><main class="wrap">
+<header class="top"><div><div class="brand">MORO WAVES</div><div class="sub">AUTO PUBLISHER · REMOTE DASHBOARD</div></div><div class="pill">화면 미리보기</div></header>
+<div class="hero">
+<section class="card"><div class="eyebrow">현재 작업 상태</div><div class="row" style="margin-top:8px"><div class="state"><i class="dot"></i>영상 렌더링 중</div><span class="muted">예시</span></div><div class="big">Playlist video</div><div class="muted">선정된 음원 10곡 · FFmpeg 렌더링</div><div class="bar"><span></span></div><div class="row"><span class="muted">예상 진행률</span><span class="percent">65%</span></div><div class="muted" style="margin-top:8px">경과 12분 · 예상 총 18분</div></section>
+<section class="card"><div class="eyebrow">Mac 연결 상태</div><div class="big" style="font-size:20px">연결 대기</div><div class="muted">실제 Mac 연동 전 · 샘플 화면</div><div class="grid" style="margin-top:17px"><div class="metric"><span class="eyebrow">마지막 신호</span><strong>—</strong></div><div class="metric"><span class="eyebrow">다음 자동 실행</span><strong>12.28</strong></div></div><div class="actions"><button class="btn" disabled>연결 확인</button><button class="btn primary" disabled>재연결 요청</button></div></section>
+</div>
+<section class="card"><h2 class="section-title">제작 단계</h2>
+<div class="step"><div class="num">01</div><div><b class="ok">음원 10곡 선정 완료</b><small>사용하지 않은 음원에서 선택</small></div><span class="muted">완료</span></div>
+<div class="step"><div class="num">02</div><div><b class="ok">트랙 분석 및 메타데이터 생성</b><small>Gemini 분석 · YouTube 제목/설명</small></div><span class="muted">완료</span></div>
+<div class="step"><div class="num">03</div><div><b class="wait">영상 렌더링 중</b><small>배경 이미지 · 오디오 비주얼라이저 · FFmpeg</small><span class="bar"><span style="width:65%"></span></span></div><span class="muted">진행 중</span></div>
+<div class="step"><div class="num">04</div><div><b>YouTube 업로드</b><small>공개 설정 · 업로드 확인</small></div><span class="muted">대기</span></div>
+<div class="step"><div class="num">05</div><div><b>원본 음원 정리</b><small>사용한 음원을 UsedAudio로 이동</small></div><span class="muted">대기</span></div>
+</section>
+<section class="card"><div class="row"><h2 class="section-title" style="margin:0">선정된 음원</h2><span class="muted">10 TRACKS</span></div>
+<div class="track"><span>01 · Busan Blue Hour</span><span>분석 완료</span></div><div class="track"><span>02 · Busan Harbour Soul</span><span>분석 완료</span></div><div class="track"><span>03 · Busan Night Breeze</span><span>분석 완료</span></div><div class="track"><span>04 · Midnight Groove</span><span>선정 완료</span></div><div class="track"><span>05 · Coastal Reverie</span><span>선정 완료</span></div><div class="track"><span>06 · Slow Motion City</span><span>선정 완료</span></div><div class="track"><span>07 · Afterglow Avenue</span><span>선정 완료</span></div><div class="track"><span>08 · Velvet Rain</span><span>선정 완료</span></div><div class="track"><span>09 · Harbour Lights</span><span>선정 완료</span></div><div class="track"><span>10 · Last Train Home</span><span>선정 완료</span></div>
+</section>
+<section class="card"><h2 class="section-title">최근 기록</h2><div class="track"><span>트랙 분석 완료</span><span>22:02</span></div><div class="track"><span>메타데이터 생성 완료</span><span>22:04</span></div><div class="track"><span>FFmpeg 렌더링 시작</span><span>22:05</span></div></section>
+<div class="notice">현재는 화면 구성을 확인하기 위한 샘플 데이터입니다. Mac과 연결되기 전에는 실제 제작 상태·진행률·재연결 버튼이 작동하지 않습니다.</div>
+<footer>SECURE REMOTE STATUS · MORO WAVES</footer>
+</main></body></html>
