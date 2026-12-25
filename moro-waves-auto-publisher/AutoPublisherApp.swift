@@ -59,6 +59,12 @@ final class Studio: ObservableObject {
     @Published var uploadStatus = "대기 중"
     @Published var isUpdating = false
     @Published var updateMessage = "업데이트 준비 중..."
+    @Published var googleConnectionStatus = "Google 연결 확인 중..."
+    @Published var isGoogleConnected = false
+    @Published var isCheckingGoogleConnection = false
+    @Published var youtubeChannelName = ""
+    @Published var youtubeChannelID = ""
+    @Published var youtubeChannelThumbnail = ""
     private var updateProcess: Process?
     private var progressTimer: Timer?
     private var videoStartedAt: Date?
@@ -70,7 +76,29 @@ final class Studio: ObservableObject {
         locateFFmpeg()
         loadSettings()
         progressTimer = Timer.scheduledTimer(withTimeInterval: 5, repeats: true) { [weak self] _ in Task { @MainActor in self?.refreshVideoProgress(); self?.refreshUpdateStatus() } }
+        Task { await refreshGoogleConnection() }
         Task { await schedulerLoop() }
+    }
+
+    func refreshGoogleConnection() async {
+        guard !isCheckingGoogleConnection else { return }
+        isCheckingGoogleConnection = true
+        googleConnectionStatus = "Google 계정 및 YouTube 채널 확인 중..."
+        defer { isCheckingGoogleConnection = false }
+        do {
+            let channel = try await AutomaticYouTubePublisher.accountInfo()
+            isGoogleConnected = true
+            googleConnectionStatus = "Google 계정 연결됨"
+            youtubeChannelName = channel.name
+            youtubeChannelID = channel.id
+            youtubeChannelThumbnail = channel.thumbnail
+        } catch {
+            isGoogleConnected = false
+            googleConnectionStatus = "Google 연결 확인 실패: \(error.localizedDescription)"
+            youtubeChannelName = ""
+            youtubeChannelID = ""
+            youtubeChannelThumbnail = ""
+        }
     }
 
     private func loadSettings() {
@@ -970,6 +998,44 @@ struct ContentView: View {
                         .disabled(automation.isRunning)
                     }
                 }
+                .padding(4)
+            }
+
+            GroupBox("Google 연결 및 업로드 채널") {
+                HStack(alignment: .center, spacing: 12) {
+                    if !studio.youtubeChannelThumbnail.isEmpty, let url = URL(string: studio.youtubeChannelThumbnail) {
+                        AsyncImage(url: url) { image in
+                            image.resizable().scaledToFill()
+                        } placeholder: {
+                            Circle().fill(.quaternary)
+                        }
+                        .frame(width: 42, height: 42)
+                        .clipShape(Circle())
+                    } else {
+                        Image(systemName: studio.isGoogleConnected ? "checkmark.circle.fill" : "person.crop.circle")
+                            .font(.system(size: 34))
+                            .foregroundStyle(studio.isGoogleConnected ? .green : .secondary)
+                            .frame(width: 42, height: 42)
+                    }
+                    VStack(alignment: .leading, spacing: 3) {
+                        HStack(spacing: 6) {
+                            Text(studio.googleConnectionStatus).font(.subheadline.weight(.semibold))
+                            if studio.isGoogleConnected {
+                                Image(systemName: "checkmark.seal.fill").foregroundStyle(.green)
+                            }
+                        }
+                        Text(studio.youtubeChannelName.isEmpty ? "업로드 채널을 확인할 수 없습니다." : studio.youtubeChannelName)
+                            .font(.callout)
+                        Text(studio.youtubeChannelID.isEmpty ? "채널 ID 없음" : "채널 ID: \(studio.youtubeChannelID)")
+                            .font(.caption2).foregroundStyle(.secondary).textSelection(.enabled)
+                    }
+                    Spacer(minLength: 8)
+                    Button("새로고침") {
+                        Task { await studio.refreshGoogleConnection() }
+                    }
+                    .disabled(studio.isCheckingGoogleConnection || automation.isRunning)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(4)
             }
 
