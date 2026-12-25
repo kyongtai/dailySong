@@ -21,6 +21,9 @@ struct PublishProject: Identifiable {
     @Published var selectedID: UUID?
     @Published var status = "완성된 Playlist Studio 프로젝트를 검색합니다."
     @Published var connected = false
+    @Published var channelName = ""
+    @Published var channelID = ""
+    @Published var channelThumbnail = ""
     @Published var privacy = "private"
     @Published var progress = 0.0
     @Published var publishAt = ""
@@ -44,7 +47,7 @@ struct PublishProject: Identifiable {
     private var clientSecret = ""
     private var accessToken = ""
     private var refreshToken = ""
-    private let scope = "https://www.googleapis.com/auth/youtube.upload"
+    private let scope = "https://www.googleapis.com/auth/youtube.upload https://www.googleapis.com/auth/youtube.readonly"
     private let keychainService = "com.moro.youtube-publisher"
 
     var selected: PublishProject? { projects.first { $0.id == selectedID } }
@@ -54,6 +57,19 @@ struct PublishProject: Identifiable {
         loadTokens()
         loadHistory()
         scanProjects()
+        if !refreshToken.isEmpty {
+            Task {
+                do {
+                    let token = try await validAccessToken()
+                    try await loadYouTubeChannel(token: token)
+                } catch {
+                    connected = false
+                    channelName = ""
+                    channelID = ""
+                    record("채널 정보 자동 확인 실패: \\(error.localizedDescription)")
+                }
+            }
+        }
     }
 
     func updateClient() {
@@ -161,8 +177,12 @@ struct PublishProject: Identifiable {
                 refreshToken = tokens.refresh
                 saveSecret(tokens.refresh, account: "refresh_token")
                 connected = true
-                status = "Google 계정 연결 완료."
-                record("Google 계정 OAuth 토큰 교환 성공")
+                channelName = ""
+                channelID = ""
+                channelThumbnail = ""
+                try await loadYouTubeChannel(token: tokens.access)
+                status = "Google 계정 및 YouTube 채널 연결 완료."
+                record("Google OAuth 및 채널 확인 성공: \\(channelName) (\\(channelID))")
             } catch {
                 status = "Google 인증 실패: \(error.localizedDescription)"
                 record("Google OAuth 실패: \(error.localizedDescription)")
@@ -174,6 +194,7 @@ struct PublishProject: Identifiable {
     func uploadSelected() {
         guard let project = selected else { status = "업로드할 프로젝트를 선택하세요."; return }
         guard connected || !refreshToken.isEmpty else { status = "먼저 Google 계정을 연결하세요."; return }
+        guard !channelID.isEmpty else { status = "업로드 대상 YouTube 채널을 확인하지 못했습니다. Google 계정을 다시 연결하세요."; return }
         guard !busy else { return }
         let title = project.title.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !title.isEmpty else { status = "영상 제목을 입력하세요."; return }
@@ -203,6 +224,27 @@ struct PublishProject: Identifiable {
         guard let token = json["access_token"] as? String else { throw NSError(domain:"Publisher", code:3, userInfo:[NSLocalizedDescriptionKey:String(data:data,encoding:.utf8) ?? "토큰 갱신 실패"]) }
         accessToken = token
         return token
+    }
+
+    private func loadYouTubeChannel(token: String) async throws {
+        var request = URLRequest(url: URL(string: "https://www.googleapis.com/youtube/v3/channels?part=snippet&mine=true")!)
+        request.setValue("Bearer \\(token)", forHTTPHeaderField: "Authorization")
+        let (data, response) = try await URLSession.shared.data(for: request)
+        guard let http = response as? HTTPURLResponse, (200...299).contains(http.statusCode) else {
+            throw NSError(domain: "YouTubeChannel", code: 1, userInfo: [NSLocalizedDescriptionKey: String(data: data, encoding: .utf8) ?? "YouTube 채널 조회 실패"])
+        }
+        let json = try JSONSerialization.jsonObject(with: data) as? [String: Any] ?? [:]
+        let items = json["items"] as? [[String: Any]] ?? []
+        guard let item = items.first,
+              let id = item["id"] as? String,
+              let snippet = item["snippet"] as? [String: Any] else {
+            throw NSError(domain: "YouTubeChannel", code: 2, userInfo: [NSLocalizedDescriptionKey: "이 Google 계정에서 관리하는 YouTube 채널을 찾지 못했습니다."])
+        }
+        channelID = id
+        channelName = snippet["title"] as? String ?? "이름 없는 채널"
+        let thumbnails = snippet["thumbnails"] as? [String: Any] ?? [:]
+        let image = (thumbnails["high"] as? [String: Any]) ?? (thumbnails["medium"] as? [String: Any]) ?? (thumbnails["default"] as? [String: Any])
+        channelThumbnail = image?["url"] as? String ?? ""
     }
 
     private func form(_ values: [String:String]) -> Data {
@@ -435,6 +477,23 @@ struct PublisherView: View {
             }.frame(minHeight:130,maxHeight:210)
             if let item=model.selected {
                 VStack(alignment:.leading,spacing:8) {
+                    VStack(alignment:.leading,spacing:6) {
+                        Text("업로드 대상 채널").font(.headline)
+                        HStack(spacing:10) {
+                            if !model.channelThumbnail.isEmpty, let url = URL(string:model.channelThumbnail) {
+                                AsyncImage(url:url) { image in image.resizable().scaledToFill() } placeholder: { Circle().fill(.quaternary) }
+                                    .frame(width:42,height:42).clipShape(Circle())
+                            }
+                            VStack(alignment:.leading,spacing:2) {
+                                Text(model.channelName.isEmpty ? "채널 확인 중..." : model.channelName).font(.subheadline.weight(.semibold))
+                                Text(model.channelID.isEmpty ? "채널 ID를 확인하지 못했습니다." : "채널 ID: \\(model.channelID)")
+                                    .font(.caption).foregroundStyle(.secondary).textSelection(.enabled)
+                            }
+                            Spacer()
+                            if !model.channelID.isEmpty { Label("확인됨",systemImage:"checkmark.seal.fill").foregroundStyle(.secondary).font(.caption) }
+                        }
+                        .padding(10).background(.quaternary.opacity(0.35),in:RoundedRectangle(cornerRadius:8))
+                    }
                     Text("업로드 정보 검토").font(.headline)
                     TextField("YouTube 제목",text:$editedTitle)
                     Text("설명").font(.caption).foregroundStyle(.secondary)
@@ -458,7 +517,7 @@ struct PublisherView: View {
                         }
                         model.privacy=privacy
                         model.uploadSelected()
-                    }.buttonStyle(.borderedProminent).disabled(model.busy || !model.connected)
+                    }.buttonStyle(.borderedProminent).disabled(model.busy || !model.connected || model.channelID.isEmpty)
                 }
                 .onAppear { if editedTitle.isEmpty { editedTitle=item.title; editedDescription=item.description } }
             } else {
