@@ -1074,7 +1074,6 @@ struct ContentView: View {
                         VStack(alignment: .leading, spacing: 5) {
                             HStack { Text("영상 제작"); Spacer(minLength: 4); Text(studio.videoStatus).foregroundStyle(.secondary) }.font(.caption)
                             StatusProgressBar(value: studio.videoProgress)
-                            Text(studio.videoProgressLabel).font(.caption2).foregroundStyle(.secondary).lineLimit(1)
                         }
                         .frame(maxWidth: .infinity, alignment: .leading)
                         VStack(alignment: .leading, spacing: 5) {
