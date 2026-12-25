@@ -29,13 +29,13 @@ struct PublishProject: Identifiable {
     @Published var diagnostics = ""
 
     func record(_ message: String) {
-        let line = "[\\(Date())] \\(message)"
-        diagnostics = diagnostics.isEmpty ? line : diagnostics + "\\n" + line
+        let line = "[\(Date())] \(message)"
+        diagnostics = diagnostics.isEmpty ? line : diagnostics + "\n" + line
         if diagnostics.count > 12000 { diagnostics = String(diagnostics.suffix(12000)) }
     }
 
     func copyLogs() {
-        let text = "상태: \\(status)\\n\\n진단 로그:\\n\\(diagnostics)\\n\\n업로드 이력:\\n\\(log)"
+        let text = "상태: \(status)\n\n진단 로그:\n\(diagnostics)\n\n업로드 이력:\n\(log)"
         NSPasteboard.general.clearContents()
         NSPasteboard.general.setString(text, forType: .string)
         status = "로그를 클립보드에 복사했습니다."
@@ -59,7 +59,7 @@ struct PublishProject: Identifiable {
         let root = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("dailySong", isDirectory: true)
         let script = root.appendingPathComponent("macos/update_youtube_publisher_client.sh")
         guard FileManager.default.fileExists(atPath: script.path) else {
-            status = "업데이트 스크립트를 찾을 수 없습니다: \\(script.path)"
+            status = "업데이트 스크립트를 찾을 수 없습니다: \(script.path)"
             return
         }
         busy = true
@@ -81,7 +81,7 @@ struct PublishProject: Identifiable {
         do { try process.run() }
         catch {
             busy = false
-            status = "업데이트 실행 실패: \\(error.localizedDescription)"
+            status = "업데이트 실행 실패: \(error.localizedDescription)"
         }
     }
 
@@ -137,7 +137,7 @@ struct PublishProject: Identifiable {
             clientID = id
             saveSecret(id, account: "client_id")
             status = "OAuth 클라이언트 등록 완료. Google 계정을 연결하세요."
-            record("OAuth JSON 등록 완료: \\(url.lastPathComponent)")
+            record("OAuth JSON 등록 완료: \(url.lastPathComponent)")
         } catch { status = "OAuth 파일 읽기 실패: \(error.localizedDescription)" }
     }
 
@@ -473,8 +473,8 @@ struct PublisherView: View {
                     model.importManualVideo(url)
                 }
             case .failure(let error):
-                model.status = "파일 선택 실패: \\(error.localizedDescription)"
-                model.record("파일 선택 실패: \\(error.localizedDescription)")
+                model.status = "파일 선택 실패: \(error.localizedDescription)"
+                model.record("파일 선택 실패: \(error.localizedDescription)")
             }
         }
     }
