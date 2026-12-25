@@ -145,29 +145,54 @@ final class Studio: ObservableObject {
                 .filter { !usedPathSet.contains($0.standardizedFileURL.path) }
             automation.record("음원 검색", "Songs 폴더에서 사용 가능한 음원 \(candidates.count)곡 확인")
             let requiredCount = playlistSelectionCount
-            guard candidates.count >= requiredCount else {
-                automation.record("건너뜀", "미사용 음원이 \(requiredCount)곡 미만입니다. 현재 \(candidates.count)곡이며 다음 주기에 재확인합니다.")
-                automation.finish(success: true, detail: "음원 부족으로 제작 건너뜀")
-                status = "미사용 음원이 \(requiredCount)곡 미만이라 이번 실행은 건너뜁니다."
-                return
+            let automationData = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("dailySong/AutomationData", isDirectory: true)
+            let selectionCheckpoint = automationData.appendingPathComponent("in-progress-selected-paths.txt")
+            let analysisCheckpoint = automationData.appendingPathComponent("in-progress-analyses.json")
+            let savedSelection = automation.needsRecovery
+                ? ((try? String(contentsOf: selectionCheckpoint, encoding: .utf8)) ?? "").split(separator: "\n").map { URL(fileURLWithPath: String($0)) }.filter { FileManager.default.fileExists(atPath: $0.path) }
+                : []
+            let selectedURLs: [URL]
+            if savedSelection.count == requiredCount {
+                selectedURLs = savedSelection
+                automation.record("복구", "기존에 선정한 음원 \(requiredCount)곡을 그대로 이어서 사용합니다.")
+            } else {
+                guard candidates.count >= requiredCount else {
+                    automation.record("건너뜀", "미사용 음원이 \(requiredCount)곡 미만입니다. 현재 \(candidates.count)곡이며 다음 주기에 재확인합니다.")
+                    automation.finish(success: true, detail: "음원 부족으로 제작 건너뜀")
+                    status = "미사용 음원이 \(requiredCount)곡 미만이라 이번 실행은 건너뜁니다."
+                    return
+                }
+                selectedURLs = Array(candidates.shuffled().prefix(requiredCount))
+                try FileManager.default.createDirectory(at: automationData, withIntermediateDirectories: true)
+                try selectedURLs.map { $0.standardizedFileURL.path }.joined(separator: "\n").write(to: selectionCheckpoint, atomically: true, encoding: .utf8)
+                try? FileManager.default.removeItem(at: analysisCheckpoint)
+                automation.record("음원 선정", "미사용 음원 \(requiredCount)곡 무작위 선정 완료")
             }
             playlistProgress = 0.05
-            let selectedURLs = Array(candidates.shuffled().prefix(requiredCount))
             tracks = selectedURLs.map { Track(url: $0, originalURL: $0) }
-            automation.record("음원 선정", "미사용 음원 \(requiredCount)곡 무작위 선정 완료")
             let key = apiKey.trimmingCharacters(in: .whitespacesAndNewlines)
             guard !key.isEmpty else {
                 throw NSError(domain: "Automation", code: 10, userInfo: [NSLocalizedDescriptionKey: "Gemini API 키가 없습니다. Playlist Studio에서 키를 저장하세요."])
             }
 
             var analyses: [String] = []
+            var cachedAnalyses = (try? Data(contentsOf: analysisCheckpoint)).flatMap { try? JSONDecoder().decode([String?].self, from: $0) } ?? []
+            if cachedAnalyses.count < requiredCount { cachedAnalyses += Array(repeating: nil, count: requiredCount - cachedAnalyses.count) }
             for (index, url) in selectedURLs.enumerated() {
                 status = "자동 분석 중 \(index + 1)/\(requiredCount)"
                 playlistProgress = 0.05 + 0.65 * Double(index) / Double(requiredCount)
+                if let cached = cachedAnalyses[index], !cached.isEmpty {
+                    tracks[index].analysis = cached
+                    analyses.append(cached)
+                    automation.record("복구", "\(index + 1)/\(requiredCount) 기존 분석 결과 재사용")
+                    continue
+                }
                 automation.record("트랙 분석", "\(index + 1)/\(requiredCount) 트랙 분석")
                 let result = try await GeminiService.analyzeAudio(url: url, key: key)
                 tracks[index].analysis = result
                 analyses.append(result)
+                cachedAnalyses[index] = result
+                if let data = try? JSONEncoder().encode(cachedAnalyses) { try? data.write(to: analysisCheckpoint, options: .atomic) }
             }
 
             status = "플레이리스트 제목·설명 생성 중..."
@@ -212,6 +237,8 @@ final class Studio: ObservableObject {
             isVideoRendering = false
             try FileManager.default.createDirectory(at: pendingURL.deletingLastPathComponent(), withIntermediateDirectories: true)
             try result.video.path.write(to: pendingURL, atomically: true, encoding: .utf8)
+            try? FileManager.default.removeItem(at: selectionCheckpoint)
+            try? FileManager.default.removeItem(at: analysisCheckpoint)
             automation.record("영상 제작 완료", result.video.path)
             if !result.moveFailures.isEmpty { automation.record("원본 이동 경고", result.moveFailures.joined(separator: " / ")) }
             try await uploadAutomationProject(video: result.video, project: result.project)
