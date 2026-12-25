@@ -233,9 +233,10 @@ final class Studio: ObservableObject {
                 process.standardError = pipe
                 process.standardOutput = Pipe()
                 try process.run()
+                let errorData = pipe.fileHandleForReading.readDataToEndOfFile()
                 process.waitUntilExit()
                 if process.terminationStatus != 0 {
-                    let detail = String(data: pipe.fileHandleForReading.readDataToEndOfFile(), encoding: .utf8) ?? "FFmpeg 오류"
+                    let detail = String(data: errorData, encoding: .utf8) ?? "FFmpeg 오류"
                     throw NSError(domain: "FFmpeg", code: Int(process.terminationStatus), userInfo: [NSLocalizedDescriptionKey: String(detail.suffix(2500))])
                 }
             }
