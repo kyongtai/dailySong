@@ -41,6 +41,7 @@ struct PublishProject: Identifiable {
         status = "로그를 클립보드에 복사했습니다."
     }
     private var clientID = ""
+    private var clientSecret = ""
     private var accessToken = ""
     private var refreshToken = ""
     private let scope = "https://www.googleapis.com/auth/youtube.upload"
@@ -131,11 +132,14 @@ struct PublishProject: Identifiable {
             let data = try Data(contentsOf: url)
             let root = try JSONSerialization.jsonObject(with: data) as? [String: Any] ?? [:]
             guard let config = root["installed"] as? [String: Any],
-                  let id = config["client_id"] as? String, id.contains(".apps.googleusercontent.com") else {
-                throw NSError(domain: "Publisher", code: 1, userInfo: [NSLocalizedDescriptionKey: "OAuth JSON에서 client_id를 찾지 못했습니다. 데스크톱 앱용 JSON인지 확인하세요."])
+                  let id = config["client_id"] as? String, id.contains(".apps.googleusercontent.com"),
+                  let secret = config["client_secret"] as? String, !secret.isEmpty else {
+                throw NSError(domain: "Publisher", code: 1, userInfo: [NSLocalizedDescriptionKey: "OAuth JSON에서 client_id 또는 client_secret을 찾지 못했습니다. Google Cloud에서 데스크톱 앱 유형의 JSON을 다시 다운로드하세요."])
             }
             clientID = id
+            clientSecret = secret
             saveSecret(id, account: "client_id")
+            saveSecret(secret, account: "client_secret")
             status = "OAuth 클라이언트 등록 완료. Google 계정을 연결하세요."
             record("OAuth JSON 등록 완료: \(url.lastPathComponent)")
         } catch { status = "OAuth 파일 읽기 실패: \(error.localizedDescription)" }
@@ -143,23 +147,25 @@ struct PublishProject: Identifiable {
 
     func connectGoogle() {
         if clientID.isEmpty { clientID = readSecret(account: "client_id") ?? "" }
-        guard !clientID.isEmpty else { status = "먼저 OAuth JSON 파일을 불러오세요."; return }
-        // Clear the previous account token before forcing an account-selection prompt.
-        refreshToken = ""
-        connected = false
-        saveSecret("", account: "refresh_token")
+        if clientSecret.isEmpty { clientSecret = readSecret(account: "client_secret") ?? "" }
+        guard !clientID.isEmpty, !clientSecret.isEmpty else { status = "먼저 client_secret이 포함된 데스크톱 앱 OAuth JSON을 불러오세요."; return }
+        // Keep the currently connected account until the new authorization succeeds.
         busy = true
         status = "Google 계정 선택 페이지를 여는 중..."
         Task {
             do {
-                let tokens = try await OAuthLoopback.authorize(clientID: clientID, scope: scope)
+                let tokens = try await OAuthLoopback.authorize(clientID: clientID, clientSecret: clientSecret, scope: scope)
                 guard !tokens.refresh.isEmpty else { throw NSError(domain:"OAuth",code:6,userInfo:[NSLocalizedDescriptionKey:"Google이 refresh token을 반환하지 않았습니다. Google 계정 연결을 다시 승인해야 합니다."]) }
                 accessToken = tokens.access
                 refreshToken = tokens.refresh
                 saveSecret(tokens.refresh, account: "refresh_token")
                 connected = true
                 status = "Google 계정 연결 완료."
-            } catch { status = "Google 인증 실패: \(error.localizedDescription)" }
+                record("Google 계정 OAuth 토큰 교환 성공")
+            } catch {
+                status = "Google 인증 실패: \(error.localizedDescription)"
+                record("Google OAuth 실패: \(error.localizedDescription)")
+            }
             busy = false
         }
     }
@@ -190,7 +196,7 @@ struct PublishProject: Identifiable {
         var request = URLRequest(url: URL(string:"https://oauth2.googleapis.com/token")!)
         request.httpMethod = "POST"
         request.setValue("application/x-www-form-urlencoded", forHTTPHeaderField:"Content-Type")
-        request.httpBody = form(["client_id": clientID, "refresh_token": refreshToken, "grant_type":"refresh_token"])
+        request.httpBody = form(["client_id": clientID, "client_secret": clientSecret, "refresh_token": refreshToken, "grant_type":"refresh_token"])
         let (data, _) = try await URLSession.shared.data(for: request)
         let json = try JSONSerialization.jsonObject(with:data) as? [String:Any] ?? [:]
         guard let token = json["access_token"] as? String else { throw NSError(domain:"Publisher", code:3, userInfo:[NSLocalizedDescriptionKey:String(data:data,encoding:.utf8) ?? "토큰 갱신 실패"]) }
@@ -219,6 +225,7 @@ struct PublishProject: Identifiable {
         refreshToken = readSecret(account:"refresh_token") ?? ""
         connected = !refreshToken.isEmpty
         clientID = readSecret(account:"client_id") ?? ""
+        clientSecret = readSecret(account:"client_secret") ?? ""
     }
     private var historyURL: URL {
         FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("dailySong/YouTubePublisherData/upload-history.txt")
@@ -243,7 +250,7 @@ extension CharacterSet {
 struct OAuthTokens { let access: String; let refresh: String }
 
 enum OAuthLoopback {
-    static func authorize(clientID: String, scope: String) async throws -> OAuthTokens {
+    static func authorize(clientID: String, clientSecret: String, scope: String) async throws -> OAuthTokens {
         let listener = try NWListener(using: .tcp, on: .any)
         let state = UUID().uuidString
         let verifier = Data((0..<48).map { _ in UInt8.random(in: 0...255) }).base64URLEncoded
@@ -278,7 +285,7 @@ enum OAuthLoopback {
                     guard !completed else { return }; completed = true; listener.cancel()
                     Task {
                         do {
-                            let tokens = try await exchange(code:code, clientID:clientID, verifier:verifier, redirect:redirectURI)
+                            let tokens = try await exchange(code:code, clientID:clientID, clientSecret:clientSecret, verifier:verifier, redirect:redirectURI)
                             continuation.resume(returning:tokens)
                         } catch { continuation.resume(throwing:error) }
                     }
@@ -307,10 +314,10 @@ enum OAuthLoopback {
         }
     }
 
-    private static func exchange(code:String, clientID:String, verifier:String, redirect:String) async throws -> OAuthTokens {
+    private static func exchange(code:String, clientID:String, clientSecret:String, verifier:String, redirect:String) async throws -> OAuthTokens {
         var req = URLRequest(url:URL(string:"https://oauth2.googleapis.com/token")!)
         req.httpMethod = "POST"; req.setValue("application/x-www-form-urlencoded",forHTTPHeaderField:"Content-Type")
-        let values = ["client_id":clientID,"code":code,"code_verifier":verifier,"redirect_uri":redirect,"grant_type":"authorization_code"]
+        let values = ["client_id":clientID,"client_secret":clientSecret,"code":code,"code_verifier":verifier,"redirect_uri":redirect,"grant_type":"authorization_code"]
         req.httpBody = Data(values.map{"\($0.key)=\($0.value.addingPercentEncoding(withAllowedCharacters:.urlQueryValueAllowed) ?? $0.value)"}.joined(separator:"&").utf8)
         let (data,_) = try await URLSession.shared.data(for:req)
         let json = try JSONSerialization.jsonObject(with:data) as? [String:Any] ?? [:]
