@@ -15,6 +15,7 @@ struct Track: Identifiable, Hashable, Sendable {
 
 @MainActor
 final class Studio: ObservableObject {
+    static let shared = Studio()
     @Published var automation = AutomationRunStore.shared
     @Published var tracks: [Track] = []
     @Published var audioAddRevision = 0
@@ -50,11 +51,19 @@ final class Studio: ObservableObject {
     @Published var playlistSelectionCount = 10
     @Published var playlistProgress = 0.0
     @Published var isVideoRendering = false
+    @Published var videoProgress = 0.0
+    @Published var videoStatus = "대기 중"
+    @Published var videoProgressLabel = "대기 중"
+    @Published var isUploading = false
+    @Published var uploadProgress = 0.0
+    @Published var uploadStatus = "대기 중"
     @Published var songProgress = 0.0
     @Published var songProgressLabel = "대기 중"
     @Published var songTargetCount = 5
     @Published var songCompletedCount = 0
     private var progressTimer: Timer?
+    private var videoStartedAt: Date?
+    private var estimatedVideoSeconds: Double = 20 * 60
     private var settingsURL: URL { FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("dailySong/AutomationData/settings.json") }
 
     init() {
@@ -62,7 +71,7 @@ final class Studio: ObservableObject {
         locateFFmpeg()
         loadSettings()
         refreshSongProgress()
-        progressTimer = Timer.scheduledTimer(withTimeInterval: 5, repeats: true) { [weak self] _ in Task { @MainActor in self?.refreshSongProgress() } }
+        progressTimer = Timer.scheduledTimer(withTimeInterval: 5, repeats: true) { [weak self] _ in Task { @MainActor in self?.refreshSongProgress(); self?.refreshVideoProgress() } }
         Task { await schedulerLoop() }
     }
 
@@ -89,6 +98,23 @@ final class Studio: ObservableObject {
         songProgressLabel = running ? "제작 중 · \(songCompletedCount)/\(songTargetCount)곡" : (songCompletedCount >= songTargetCount ? "오늘 목표 완료" : "대기 · \(songCompletedCount)/\(songTargetCount)곡")
     }
 
+    private func refreshVideoProgress() {
+        guard isVideoRendering, let started = videoStartedAt else { return }
+        let elapsed = Date().timeIntervalSince(started)
+        let estimate = max(1, estimatedVideoSeconds)
+        videoProgress = min(0.95, elapsed / estimate)
+        let elapsedText = Self.durationText(elapsed)
+        let estimateText = Self.durationText(estimate)
+        videoProgressLabel = elapsed >= estimate
+            ? "예상 시간 초과 · \(elapsedText) 경과"
+            : "\(Int(videoProgress * 100))% · \(elapsedText) / 약 \(estimateText)"
+    }
+
+    private static func durationText(_ seconds: Double) -> String {
+        let value = max(0, Int(seconds))
+        return String(format: "%02d:%02d", value / 60, value % 60)
+    }
+
     private func schedulerLoop() async {
         while !Task.isCancelled {
             if automation.isDue && !automation.isRunning {
@@ -103,11 +129,20 @@ final class Studio: ObservableObject {
         do { try automation.begin(trigger: trigger) }
         catch { status = error.localizedDescription; return }
         status = "자동 플레이리스트 실행을 시작합니다."
+        isUploading = false
+        uploadProgress = 0
+        uploadStatus = "대기 중"
+        isVideoRendering = false
+        videoStartedAt = nil
+        videoProgress = 0
+        videoProgressLabel = "대기 중"
+        videoStatus = "대기 중"
         do {
             let pendingURL = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("dailySong/AutomationData/pending-upload.txt")
             if let pendingPath = try? String(contentsOf: pendingURL, encoding: .utf8).trimmingCharacters(in: .whitespacesAndNewlines),
                !pendingPath.isEmpty, FileManager.default.fileExists(atPath: pendingPath) {
                 let video = URL(fileURLWithPath: pendingPath)
+                videoProgress = 1; videoStatus = "영상 제작 완료"; videoProgressLabel = "완료"
                 let project = video.deletingLastPathComponent().deletingLastPathComponent()
                 let usedSources = project.appendingPathComponent("used-source-paths.txt")
                 if !FileManager.default.fileExists(atPath: usedSources.path),
@@ -125,6 +160,7 @@ final class Studio: ObservableObject {
             }
 
             if let ready = findReadyProject() {
+                videoProgress = 1; videoStatus = "영상 제작 완료"; videoProgressLabel = "완료"
                 automation.record("기존 프로젝트 우선", "완성된 미업로드 프로젝트를 먼저 업로드합니다.")
                 try await uploadAutomationProject(video: ready.video, project: ready.project)
                 try? FileManager.default.removeItem(at: pendingURL)
@@ -226,16 +262,33 @@ final class Studio: ObservableObject {
                 }
             } catch { automation.record("번역 경고", "한국어 번역 실패, 영어 메타데이터로 계속 진행: \(error.localizedDescription)") }
 
-            playlistProgress = 1.0
+            playlistProgress = 0.88
+            videoStatus = "배경 이미지 생성 중"
             status = "플레이리스트 배경 이미지 생성 중..."
             automation.record("배경 이미지", "Cloudflare 무료 이미지 생성 우선, 실패 시 Gemini 사용")
             let image = try await createAutomationBackground(key: key)
             background = image
+            playlistProgress = 0.93
+            videoStatus = "렌더링 준비 중"
             status = "영상 렌더링 중..."
+            let totalAudioSeconds = tracks.reduce(0.0) { total, track in
+                let seconds = AVURLAsset(url: track.url).duration.seconds
+                return total + (seconds.isFinite && seconds > 0 ? seconds : 0)
+            }
+            estimatedVideoSeconds = max(120, totalAudioSeconds * 0.45)
+            videoStartedAt = Date()
+            videoProgress = 0
+            videoProgressLabel = "0% · 00:00 / 약 \(Self.durationText(estimatedVideoSeconds))"
+            videoStatus = "렌더링 중"
             isVideoRendering = true
             automation.record("영상 제작", "FFmpeg MP4 및 오디오 비주얼라이저 생성")
             let result = try await renderAutomationVideo(background: image)
             isVideoRendering = false
+            videoStartedAt = nil
+            videoProgress = 1
+            videoProgressLabel = "완료"
+            videoStatus = "영상 제작 완료"
+            playlistProgress = 1.0
             try FileManager.default.createDirectory(at: pendingURL.deletingLastPathComponent(), withIntermediateDirectories: true)
             try result.video.path.write(to: pendingURL, atomically: true, encoding: .utf8)
             try? FileManager.default.removeItem(at: selectionCheckpoint)
@@ -248,6 +301,9 @@ final class Studio: ObservableObject {
             status = "자동 플레이리스트 제작 및 공개 업로드 완료."
         } catch {
             isVideoRendering = false
+            videoStartedAt = nil
+            if videoStatus == "렌더링 중" || videoStatus == "렌더링 준비 중" || videoStatus == "배경 이미지 생성 중" { videoStatus = "제작 실패" }
+            if uploadStatus == "업로드 준비 중" || uploadStatus.hasPrefix("업로드 중") { uploadStatus = "업로드 실패" }
             automation.record("오류 상세", String(reflecting: error))
             automation.finish(success: false, detail: error.localizedDescription)
             status = "자동화 실패: \(error.localizedDescription)"
@@ -365,6 +421,10 @@ final class Studio: ObservableObject {
     }
 
     private func uploadAutomationProject(video: URL, project: URL) async throws {
+        isUploading = true
+        uploadProgress = 0
+        uploadStatus = "업로드 준비 중"
+        defer { isUploading = false }
         let metadataURL = project.appendingPathComponent("playlist-metadata.json")
         let data = try Data(contentsOf: metadataURL)
         guard let object = try JSONSerialization.jsonObject(with: data) as? [String: Any] else {
@@ -383,7 +443,10 @@ final class Studio: ObservableObject {
             automation.record("업로드 중복 방지", "이미 업로드된 영상 ID를 확인했습니다: \(videoID). 재업로드하지 않고 이력만 복구합니다.")
         } else {
             automation.record("YouTube 인증", "기존 Publisher 앱의 macOS 키체인 OAuth 토큰으로 채널 권한 확인")
-            videoID = try await AutomaticYouTubePublisher.upload(video: video, project: project, title: title, description: description, tags: tags, thumbnail: thumbURL)
+            videoID = try await AutomaticYouTubePublisher.upload(video: video, project: project, title: title, description: description, tags: tags, thumbnail: thumbURL, progress: { [weak self] value in
+                self?.uploadProgress = value
+                self?.uploadStatus = "업로드 중 · \(Int(value * 100))%"
+            })
             // 업로드 성공 직후 영상 ID를 프로젝트에 기록해, 이력 저장 오류가 나도 중복 업로드하지 않습니다.
             try videoID.write(to: uploadMarker, atomically: true, encoding: .utf8)
         }
@@ -399,6 +462,8 @@ final class Studio: ObservableObject {
         let existing = (try? String(contentsOf: uploadedURL, encoding: .utf8)) ?? ""
         let paths = Set(existing.split(separator: "\n").map(String.init)).union([video.standardizedFileURL.path])
         try paths.sorted().joined(separator: "\n").write(to: uploadedURL, atomically: true, encoding: .utf8)
+        uploadProgress = 1
+        uploadStatus = "업로드 완료"
         automation.record("YouTube 업로드 완료", "공개 업로드 성공: https://www.youtube.com/watch?v=\(videoID)")
     }
 
@@ -843,7 +908,7 @@ struct ContentView: View {
     @ObservedObject private var automation: AutomationRunStore
 
     init() {
-        let model = Studio()
+        let model = Studio.shared
         _studio = StateObject(wrappedValue: model)
         _automation = ObservedObject(wrappedValue: model.automation)
     }
@@ -899,7 +964,15 @@ struct ContentView: View {
                     VStack(alignment: .leading, spacing: 9) {
                         VStack(alignment: .leading, spacing: 3) { HStack { Text("노래 제작"); Spacer(); Text(studio.songProgressLabel).foregroundStyle(.secondary) }.font(.caption); ProgressView(value: studio.songProgress).progressViewStyle(.linear) }
                         VStack(alignment: .leading, spacing: 3) { HStack { Text("플레이리스트 제작"); Spacer(); Text("\(Int(studio.playlistProgress * 100))%").foregroundStyle(.secondary) }.font(.caption); ProgressView(value: studio.playlistProgress).progressViewStyle(.linear) }
-                        VStack(alignment: .leading, spacing: 3) { HStack { Text("영상 제작"); Spacer(); Text(studio.isVideoRendering ? "렌더링 중" : "대기 중").foregroundStyle(.secondary) }.font(.caption); if studio.isVideoRendering { ProgressView().progressViewStyle(.linear) } else { ProgressView(value: 0).progressViewStyle(.linear) } }
+                        VStack(alignment: .leading, spacing: 3) {
+                            HStack { Text("영상 제작"); Spacer(); Text(studio.videoStatus).foregroundStyle(.secondary) }.font(.caption)
+                            ProgressView(value: studio.videoProgress).progressViewStyle(.linear)
+                            Text(studio.videoProgressLabel).font(.caption2).foregroundStyle(.secondary)
+                        }
+                        VStack(alignment: .leading, spacing: 3) {
+                            HStack { Text("YouTube 업로드"); Spacer(); Text(studio.uploadStatus).foregroundStyle(.secondary) }.font(.caption)
+                            ProgressView(value: studio.uploadProgress).progressViewStyle(.linear)
+                        }
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -929,11 +1002,11 @@ struct ContentView: View {
             }
         }
         .padding(18)
-        .frame(minWidth: 620, idealWidth: 700, minHeight: 560, idealHeight: 650)
+        .frame(minWidth: 620, idealWidth: 760, minHeight: 700, idealHeight: 820)
     }
 }
 
 @main
 struct MoroWavesAutoPublisherApp: App {
-    var body: some Scene { WindowGroup { ContentView() }.windowStyle(.titleBar) }
+    var body: some Scene { WindowGroup { ContentView() }.defaultSize(width: 760, height: 820).windowStyle(.titleBar) }
 }
