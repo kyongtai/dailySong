@@ -66,7 +66,11 @@ struct PublishProject: Identifiable {
                     connected = false
                     channelName = ""
                     channelID = ""
-                    record("채널 정보 자동 확인 실패: \(error.localizedDescription)")
+                    if isInsufficientScope(error) {
+                        record("저장된 Google 인증에 youtube.readonly 권한이 없습니다. Google 계정을 다시 연결해야 합니다.")
+                    } else {
+                        record("앱 시작 시 채널 확인 실패: \(error.localizedDescription)")
+                    }
                 }
             }
         }
@@ -198,17 +202,38 @@ struct PublishProject: Identifiable {
         guard !busy else { return }
         let title = project.title.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !title.isEmpty else { status = "영상 제목을 입력하세요."; return }
-        busy = true; progress = 0; status = "YouTube 업로드 준비 중..."
+        busy = true; progress = 0; status = "인증 및 업로드 대상 채널 확인 중..."
+        diagnostics = ""
+        record("새 업로드 작업 시작: \(title)")
+        let expectedChannelID = channelID
         Task {
             do {
                 let token = try await validAccessToken()
+                try await loadYouTubeChannel(token: token)
+                guard channelID == expectedChannelID else {
+                    throw NSError(domain: "YouTubeChannel", code: 3, userInfo: [NSLocalizedDescriptionKey: "업로드 대상 채널이 변경되었습니다. 채널을 확인한 뒤 다시 업로드하세요."])
+                }
+                connected = true
+                record("업로드 전 채널 권한 확인 성공: \(channelName) (\(channelID))")
+                status = "YouTube 업로드 준비 중..."
                 let videoID = try await YouTubeUploader.upload(project: project, token: token, title: title, description: project.description, tags: project.tags, privacy: privacy, publishAt: publishAt, progress: { value in
                     Task { @MainActor in self.progress = value }
                 })
                 if let thumb = project.thumbnail { try? await YouTubeUploader.setThumbnail(thumb, videoID: videoID, token: token) }
                 status = "업로드 완료: https://www.youtube.com/watch?v=\(videoID)"
                 appendHistory(title:title, videoID:videoID)
-            } catch { status = "업로드 실패: \(error.localizedDescription)" }
+            } catch {
+                if isInsufficientScope(error) {
+                    connected = false
+                    channelName = ""
+                    channelID = ""
+                    status = "YouTube 채널 조회 권한이 없습니다. Google 계정을 다시 연결한 뒤 업로드하세요."
+                    record("업로드 중단: youtube.readonly 권한 부족. Google 계정 재연결 필요.")
+                } else {
+                    status = "업로드 실패: \(error.localizedDescription)"
+                    record("업로드 실패: \(error.localizedDescription)")
+                }
+            }
             busy = false
         }
     }
@@ -226,12 +251,24 @@ struct PublishProject: Identifiable {
         return token
     }
 
+    private func isInsufficientScope(_ error: Error) -> Bool {
+        let message = error.localizedDescription.lowercased()
+        return message.contains("access_token_scope_insufficient")
+            || message.contains("insufficient authentication scopes")
+            || message.contains("insufficientpermissions")
+            || message.contains("insufficient permission")
+    }
+
     private func loadYouTubeChannel(token: String) async throws {
         var request = URLRequest(url: URL(string: "https://www.googleapis.com/youtube/v3/channels?part=snippet&mine=true")!)
         request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
         let (data, response) = try await URLSession.shared.data(for: request)
         guard let http = response as? HTTPURLResponse, (200...299).contains(http.statusCode) else {
-            throw NSError(domain: "YouTubeChannel", code: 1, userInfo: [NSLocalizedDescriptionKey: String(data: data, encoding: .utf8) ?? "YouTube 채널 조회 실패"])
+            let responseText = String(data: data, encoding: .utf8) ?? ""
+            if http.statusCode == 403 && (responseText.lowercased().contains("access_token_scope_insufficient") || responseText.lowercased().contains("insufficient authentication scopes")) {
+                throw NSError(domain: "YouTubeChannel", code: 403, userInfo: [NSLocalizedDescriptionKey: "YouTube 채널 조회 권한 부족: youtube.readonly"])
+            }
+            throw NSError(domain: "YouTubeChannel", code: http.statusCode, userInfo: [NSLocalizedDescriptionKey: "YouTube 채널 조회 실패 (HTTP \(http.statusCode)): \(responseText)"])
         }
         let json = try JSONSerialization.jsonObject(with: data) as? [String: Any] ?? [:]
         let items = json["items"] as? [[String: Any]] ?? []
