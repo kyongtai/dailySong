@@ -89,6 +89,7 @@ final class Studio: ObservableObject {
             let usedPathSet = Set(priorUsedPaths)
             let candidates = try FileManager.default.contentsOfDirectory(at: source, includingPropertiesForKeys: [.isRegularFileKey], options: [.skipsHiddenFiles])
                 .filter { supported.contains($0.pathExtension.lowercased()) }
+                .filter { (try? $0.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile) == true }
                 .filter { !usedPathSet.contains($0.standardizedFileURL.path) }
             automation.record("음원 검색", "Songs 폴더에서 사용 가능한 음원 \(candidates.count)곡 확인")
             guard candidates.count >= 10 else {
@@ -286,7 +287,9 @@ final class Studio: ObservableObject {
         let historyURL = historyFolder.appendingPathComponent("upload-history.txt")
         let old = (try? String(contentsOf: historyURL, encoding: .utf8)) ?? ""
         let entry = "\(Date()) · \(title) · https://youtu.be/\(videoID)"
-        try (old.isEmpty ? entry : old + "\n" + entry).write(to: historyURL, atomically: true, encoding: .utf8)
+        if !old.contains("https://youtu.be/\(videoID)") {
+            try (old.isEmpty ? entry : old + "\n" + entry).write(to: historyURL, atomically: true, encoding: .utf8)
+        }
         let uploadedURL = historyFolder.appendingPathComponent("uploaded-projects.txt")
         let existing = (try? String(contentsOf: uploadedURL, encoding: .utf8)) ?? ""
         let paths = Set(existing.split(separator: "\n").map(String.init)).union([video.standardizedFileURL.path])
