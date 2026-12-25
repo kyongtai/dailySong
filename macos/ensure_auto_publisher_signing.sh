@@ -26,8 +26,45 @@ find_identity() {
       '
 }
 
+configure_signing_key_access() {
+  local marker="$HOME/Library/Application Support/MORO WAVES Auto Publisher/signing-key-access-configured"
+  [[ -f "$marker" ]] && return 0
+
+  echo "코드 서명 키의 자동 접근 권한을 설정합니다. 최초 1회만 키체인 암호가 필요합니다." >&2
+  local keychain_password
+  if ! keychain_password="$(/usr/bin/osascript <<'APPLESCRIPT'
+try
+  display dialog "MORO WAVES Auto Publisher의 코드 서명 키가 업데이트 때마다 암호를 묻지 않도록 접근 권한을 설정합니다. Mac 로그인 키체인 암호를 입력하세요. 이 암호는 저장하지 않습니다." default answer "" with hidden answer buttons {"취소", "허용"} default button "허용" with title "키체인 접근 설정"
+  text returned of result
+on error number -128
+  return ""
+end try
+APPLESCRIPT
+)"; then
+    echo "오류: 키체인 암호 입력을 취소했습니다." >&2
+    return 1
+  fi
+  [[ -n "$keychain_password" ]] || {
+    echo "오류: 키체인 암호가 입력되지 않았습니다." >&2
+    return 1
+  }
+
+  if ! /usr/bin/security set-key-partition-list \
+      -S "apple-tool:,apple:" -k "$keychain_password" \
+      -l "$IDENTITY_NAME" -s -t private "$KEYCHAIN"; then
+    unset keychain_password
+    echo "오류: 코드 서명 키 접근 권한 설정에 실패했습니다. 키체인 암호를 확인하세요." >&2
+    return 1
+  fi
+  unset keychain_password
+  /bin/mkdir -p "$(dirname "$marker")"
+  /usr/bin/touch "$marker"
+  echo "코드 서명 키 자동 접근 권한 설정 완료." >&2
+}
+
 IDENTITY="$(find_identity)"
 if [[ -n "$IDENTITY" ]]; then
+  configure_signing_key_access
   echo "$IDENTITY"
   exit 0
 fi
@@ -85,4 +122,5 @@ IDENTITY="$(find_identity)"
   /usr/bin/security find-identity -v -p codesigning "$KEYCHAIN" >&2 || true
   exit 1
 }
+configure_signing_key_access
 echo "$IDENTITY"
