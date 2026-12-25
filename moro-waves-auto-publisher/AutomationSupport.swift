@@ -155,7 +155,7 @@ enum AutomaticYouTubePublisher {
         }
     }
 
-    static func upload(video: URL, project: URL, title: String, description: String, tags: [String], thumbnail: URL?) async throws -> String {
+    static func upload(video: URL, project: URL, title: String, description: String, tags: [String], thumbnail: URL?, progress: @MainActor @escaping (Double) -> Void = { _ in }) async throws -> String {
         let token = try await accessToken()
         try await verifyChannel(token: token)
         let size = (try FileManager.default.attributesOfItem(atPath: video.path)[.size] as? NSNumber)?.int64Value ?? 0
@@ -254,6 +254,7 @@ enum AutomaticYouTubePublisher {
                 throw NSError(domain: "AutoYouTube", code: status, userInfo: [NSLocalizedDescriptionKey: "YouTube 영상 업로드 실패 (HTTP \(status)): \(String(data: data, encoding: .utf8) ?? "")"])
             }
             offset = Self.confirmedOffset((response as? HTTPURLResponse)?.value(forHTTPHeaderField: "Range")) ?? (offset + Int64(chunk.count))
+            await progress(min(1, Double(offset) / Double(size)))
         }
         throw NSError(domain: "AutoYouTube", code: 3, userInfo: [NSLocalizedDescriptionKey: "YouTube 업로드가 완료되지 않았습니다. 다음 실행에서 저장된 업로드 세션을 이어서 시도합니다."])
     }
