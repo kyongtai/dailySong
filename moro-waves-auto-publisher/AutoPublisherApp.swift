@@ -57,6 +57,8 @@ final class Studio: ObservableObject {
     @Published var isUploading = false
     @Published var uploadProgress = 0.0
     @Published var uploadStatus = "대기 중"
+    @Published var isUpdating = false
+    @Published var updateMessage = "업데이트 준비 중..."
     @Published var songProgress = 0.0
     @Published var songProgressLabel = "대기 중"
     @Published var songTargetCount = 5
@@ -882,30 +884,43 @@ final class Studio: ObservableObject {
 
     func updateApp() {
         guard !automation.isRunning && !automation.needsRecovery else {
-            status = "자동화 실행 중에는 업데이트할 수 없습니다. 작업 완료 후 다시 시도하세요."
+            status = "자동화 실행 또는 복구 대기 중에는 업데이트할 수 없습니다."
             return
         }
+        guard !isUpdating else { return }
         let root = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("dailySong")
         let script = root.appendingPathComponent("macos/update_moro_waves_auto_publisher.sh")
-        guard FileManager.default.fileExists(atPath: root.path) else {
-            status = "~/dailySong 저장소 폴더를 찾을 수 없습니다."
+        guard FileManager.default.fileExists(atPath: root.path), FileManager.default.fileExists(atPath: script.path) else {
+            status = "업데이트 스크립트를 찾을 수 없습니다. ~/dailySong 저장소 위치를 확인하세요."
             return
         }
         do {
+            let logFolder = root.appendingPathComponent("AutomationData")
+            try FileManager.default.createDirectory(at: logFolder, withIntermediateDirectories: true)
+            let logURL = logFolder.appendingPathComponent("auto-publisher-update.log")
+            try "업데이트를 준비합니다...\n".write(to: logURL, atomically: true, encoding: .utf8)
             let process = Process()
             process.executableURL = URL(fileURLWithPath: "/bin/bash")
-            process.arguments = ["-lc", "cd \"\(root.path)\" && git pull --ff-only origin main && bash \"\(script.path)\""]
+            process.arguments = [script.path]
             process.currentDirectoryURL = root
-            try process.run()
-            status = "업데이트를 시작했습니다. 앱이 종료된 뒤 최신 버전으로 다시 실행됩니다."
-            DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) {
-                NSApp.terminate(nil)
+            let output = try FileHandle(forWritingTo: logURL)
+            process.standardOutput = output
+            process.standardError = output
+            process.terminationHandler = { [weak self] process in
+                Task { @MainActor in
+                    self?.isUpdating = false
+                    self?.updateMessage = process.terminationStatus == 0 ? "업데이트 완료. 새 버전이 실행됩니다." : "업데이트 실패. 로그를 확인하세요."
+                }
+                try? output.close()
             }
+            isUpdating = true
+            updateMessage = "GitHub에서 최신 버전을 확인하고 있습니다..."
+            try process.run()
         } catch {
+            isUpdating = false
             status = "업데이트 시작 실패: \(error.localizedDescription)"
         }
-    }
-}
+    }}
 
 struct ContentView: View {
     @StateObject private var studio: Studio
@@ -919,13 +934,21 @@ struct ContentView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
+            if studio.isUpdating {
+                VStack(alignment: .leading, spacing: 10) {
+                    HStack(spacing: 10) { ProgressView().controlSize(.regular); Text("MORO WAVES Auto Publisher 업데이트 중").font(.headline) }
+                    Text(studio.updateMessage).font(.callout).foregroundStyle(.secondary).lineLimit(2)
+                    ProgressView().progressViewStyle(.linear)
+                    Text("업데이트가 끝나면 새 버전이 자동으로 실행됩니다.").font(.caption).foregroundStyle(.secondary)
+                }.padding(14).frame(maxWidth: .infinity, alignment: .leading).background(.quaternary.opacity(0.5), in: RoundedRectangle(cornerRadius: 10))
+            }
             HStack(alignment: .center) {
                 VStack(alignment: .leading, spacing: 4) {
                     Text("MORO WAVES").font(.system(size: 25, weight: .bold, design: .rounded))
                     Text("AUTO PUBLISHER").font(.caption).tracking(3).foregroundStyle(.secondary)
                 }
                 Spacer()
-                Button("업데이트") { studio.updateApp() }.disabled(automation.isRunning)
+                Button("업데이트") { studio.updateApp() }.disabled(automation.isRunning || automation.needsRecovery || studio.isUpdating)
             }
 
             GroupBox("자동 플레이리스트") {
