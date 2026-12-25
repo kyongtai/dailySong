@@ -881,7 +881,7 @@ final class Studio: ObservableObject {
     }
 
     func updateApp() {
-        guard !automation.isRunning else {
+        guard !automation.isRunning && !automation.needsRecovery else {
             status = "자동화 실행 중에는 업데이트할 수 없습니다. 작업 완료 후 다시 시도하세요."
             return
         }
