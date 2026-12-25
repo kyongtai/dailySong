@@ -937,6 +937,7 @@ final class Studio: ObservableObject {
 
 struct ContentView: View {
     @Environment(\.openWindow) private var openWindow
+    @Environment(\.dismiss) private var dismiss
     @StateObject private var studio: Studio
     @ObservedObject private var automation: AutomationRunStore
 
@@ -957,6 +958,7 @@ struct ContentView: View {
                 Button("업데이트") {
                     openWindow(id: "update-progress")
                     studio.updateApp()
+                    if studio.isUpdating { dismiss() }
                 }.disabled(automation.isRunning || automation.needsRecovery || studio.isUpdating)
             }
 
@@ -1048,7 +1050,8 @@ struct ContentView: View {
             }
         }
         .padding(18)
-        .frame(minWidth: 620, idealWidth: 760, minHeight: 600, idealHeight: 700)
+        .frame(minWidth: 620, idealWidth: 760, minHeight: 600, idealHeight: 700, alignment: .topLeading)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
     }
 }
 
