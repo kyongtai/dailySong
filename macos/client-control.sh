@@ -17,9 +17,9 @@ case "$ACTION" in
     [[ -f "$DISABLED" ]] && enabled=false
     hour=$(/usr/libexec/PlistBuddy -c 'Print :StartCalendarInterval:Hour' "$PLIST" 2>/dev/null || echo 9)
     minute=$(/usr/libexec/PlistBuddy -c 'Print :StartCalendarInterval:Minute' "$PLIST" 2>/dev/null || echo 0)
-    daily_count="$(cat "$HOME/.config/dailysong/daily-count" 2>/dev/null || echo 1)"
+    daily_count="$(cat "$HOME/.config/dailysong/daily-count" 2>/dev/null || echo 5)"
     now_count="$(cat "$HOME/.config/dailysong/now-count" 2>/dev/null || echo 1)"
-    [[ "$daily_count" =~ ^[1-5]$ ]] || daily_count=1
+    [[ "$daily_count" =~ ^[1-5]$ ]] || daily_count=5
     [[ "$now_count" =~ ^[1-5]$ ]] || now_count=1
     printf '{"enabled":%s,"schedule":"%02d:%02d","dailyCount":%s,"nowCount":%s}\n' "$enabled" "$hour" "$minute" "$daily_count" "$now_count"
     ;;
