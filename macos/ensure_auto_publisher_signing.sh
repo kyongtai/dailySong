@@ -21,7 +21,7 @@ if [[ -n "$IDENTITY" ]]; then
   exit 0
 fi
 
-echo "최초 1회용 로컬 코드 서명 인증서를 생성합니다."
+echo "최초 1회용 로컬 코드 서명 인증서를 생성합니다." >&2
 TMP="$(/usr/bin/mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT
 cat > "$TMP/cert.conf" <<'CONF'
