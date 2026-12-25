@@ -262,8 +262,17 @@ final class Studio: ObservableObject {
         let thumbnail = project.appendingPathComponent("background.jpg")
         let thumbnailPNG = project.appendingPathComponent("background.png")
         let thumbURL = FileManager.default.fileExists(atPath: thumbnailPNG.path) ? thumbnailPNG : (FileManager.default.fileExists(atPath: thumbnail.path) ? thumbnail : nil)
-        automation.record("YouTube 인증", "기존 Publisher 앱의 macOS 키체인 OAuth 토큰으로 채널 권한 확인")
-        let videoID = try await AutomaticYouTubePublisher.upload(video: video, title: title, description: description, tags: tags, thumbnail: thumbURL)
+        let uploadMarker = project.appendingPathComponent("youtube-video-id.txt")
+        let videoID: String
+        if let savedID = try? String(contentsOf: uploadMarker, encoding: .utf8).trimmingCharacters(in: .whitespacesAndNewlines), !savedID.isEmpty {
+            videoID = savedID
+            automation.record("업로드 중복 방지", "이미 업로드된 영상 ID를 확인했습니다: \(videoID). 재업로드하지 않고 이력만 복구합니다.")
+        } else {
+            automation.record("YouTube 인증", "기존 Publisher 앱의 macOS 키체인 OAuth 토큰으로 채널 권한 확인")
+            videoID = try await AutomaticYouTubePublisher.upload(video: video, title: title, description: description, tags: tags, thumbnail: thumbURL)
+            // 업로드 성공 직후 영상 ID를 프로젝트에 기록해, 이력 저장 오류가 나도 중복 업로드하지 않습니다.
+            try videoID.write(to: uploadMarker, atomically: true, encoding: .utf8)
+        }
         let historyFolder = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("dailySong/YouTubePublisherData")
         try FileManager.default.createDirectory(at: historyFolder, withIntermediateDirectories: true)
         let historyURL = historyFolder.appendingPathComponent("upload-history.txt")
