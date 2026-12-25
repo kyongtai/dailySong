@@ -19,7 +19,6 @@ fi
 rm -rf "$APP"
 ditto "$BUILT" "$APP"
 xattr -cr "$APP" 2>/dev/null || true
-/usr/bin/codesign --force --deep --sign - "$APP"
 /usr/bin/codesign --verify --deep --strict "$APP"
 cat > "$PLIST" <<PLIST_EOF
 <?xml version="1.0" encoding="UTF-8"?>
