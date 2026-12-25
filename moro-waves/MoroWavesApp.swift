@@ -372,13 +372,6 @@ final class Studio: ObservableObject {
                 let outputDir = project.appendingPathComponent("output")
                 try fm.createDirectory(at: audioDir, withIntermediateDirectories: true)
                 try fm.createDirectory(at: outputDir, withIntermediateDirectories: true)
-                var copied: [URL] = []
-                for (i, track) in selected.enumerated() {
-                    let ext = track.url.pathExtension.isEmpty ? "audio" : track.url.pathExtension
-                    let dest = audioDir.appendingPathComponent(String(format:"%02d-%@.%@", i+1, track.url.deletingPathExtension().lastPathComponent, ext))
-                    try fm.copyItem(at: track.url, to: dest)
-                    copied.append(dest)
-                }
                 let bgCopy = project.appendingPathComponent("background.\(bg.pathExtension.isEmpty ? "jpg" : bg.pathExtension)")
                 try fm.copyItem(at: bg, to: bgCopy)
                 if !savedMetadata.isEmpty {
@@ -390,7 +383,7 @@ final class Studio: ObservableObject {
                 let reportData = try JSONSerialization.data(withJSONObject: trackReports, options: [.prettyPrinted, .sortedKeys])
                 try reportData.write(to: project.appendingPathComponent("track-analyses.json"), options: .atomic)
                 let list = project.appendingPathComponent("audio-list.txt")
-                let lines = copied.map { "file '\($0.path.replacingOccurrences(of: "'", with: "'\\''"))'" }
+                let lines = selected.map { "file '\($0.url.path.replacingOccurrences(of: "'", with: "'\\''"))'" }
                 try lines.joined(separator: "\n").write(to: list, atomically: true, encoding: .utf8)
                 let joined = project.appendingPathComponent("playlist-audio.m4a")
                 let video = outputDir.appendingPathComponent("\(safe).mp4")
@@ -407,7 +400,7 @@ final class Studio: ObservableObject {
                 try run(["-loglevel","error","-y","-f","concat","-safe","0","-i",list.path,"-vn","-c:a","aac","-b:a","192k",joined.path])
                 try run(["-loglevel","error","-y","-loop","1","-framerate","30","-i",bgCopy.path,"-i",joined.path,"-filter_complex","[0:v]scale=1920:1080:force_original_aspect_ratio=decrease,pad=1920:1080:(ow-iw)/2:(oh-ih)/2[bg];[1:a]showfreqs=s=24x35:mode=bar:ascale=log:fscale=log:win_size=2048:colors=0xD8B77A:rate=30,scale=408x35:flags=neighbor,drawgrid=w=17:h=1000:t=5:c=black@1,format=rgba,colorkey=black:0.08:0.0[eq];[bg][eq]overlay=(W-w)/2:980:shortest=1[v]","-map","[v]","-map","1:a","-c:v","libx264","-tune","stillimage","-pix_fmt","yuv420p","-r","30","-c:a","aac","-b:a","192k","-shortest","-movflags","+faststart",video.path])
                 // 영상 제작이 완료된 경우에만 원본 음원을 UsedAudio로 이동합니다.
-                // 원본 이동에 실패하면 원본은 보존하고 프로젝트 복사본을 남깁니다.
+                // 원본 이동에 실패하면 원본은 보존합니다. UsedAudio에는 원본만 보관합니다.
                 var moveFailures: [String] = []
                 for (index, track) in selected.enumerated() {
                     guard let original = track.originalURL, fm.fileExists(atPath: original.path) else { continue }
