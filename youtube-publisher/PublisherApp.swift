@@ -24,6 +24,7 @@ struct PublishProject: Identifiable {
     @Published var privacy = "private"
     @Published var publishAt = ""
     @Published var progress = 0.0
+    @Published var publishAt = ""
     @Published var busy = false
     @Published var log = ""
     private var clientID = ""
@@ -61,6 +62,21 @@ struct PublishProject: Identifiable {
         projects = found.sorted { $0.folder.lastPathComponent > $1.folder.lastPathComponent }
         if selectedID == nil { selectedID = projects.first?.id }
         status = "\(projects.count)개 완성 프로젝트를 찾았습니다."
+    }
+
+    func importManualVideo(_ url: URL) {
+        let access = url.startAccessingSecurityScopedResource()
+        defer { if access { url.stopAccessingSecurityScopedResource() } }
+        do {
+            let folder = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("dailySong/YouTubePublisherData/Imports", isDirectory: true)
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            let destination = folder.appendingPathComponent(url.lastPathComponent)
+            if FileManager.default.fileExists(atPath: destination.path) { try FileManager.default.removeItem(at: destination) }
+            try FileManager.default.copyItem(at: url, to: destination)
+            let item = PublishProject(folder: folder, video: destination, metadata: folder.appendingPathComponent(""), thumbnail: nil, title: destination.deletingPathExtension().lastPathComponent, description: "", tags: [])
+            projects.insert(item, at: 0); selectedID = item.id
+            status = "MP4를 불러왔습니다. 제목과 설명을 직접 입력하세요."
+        } catch { status = "MP4 가져오기 실패: \\(error.localizedDescription)" }
     }
 
     func importOAuthJSON(_ url: URL) {
@@ -332,7 +348,9 @@ struct PublisherView: View {
                         Spacer()
                         if item.thumbnail != nil { Label("썸네일 포함",systemImage:"photo") }
                     }
-                    Text("예약 공개는 추후 설정에 추가됩니다. 현재 업로드는 비공개/일부 공개/공개 중 선택합니다.").font(.caption).foregroundStyle(.secondary)
+                    TextField("예약 공개 (선택, 예: 2027-01-05T09:00:00+09:00)", text:$model.publishAt)
+                        .textFieldStyle(.roundedBorder)
+                    Text("예약 공개 시각을 입력하면 비공개로 업로드한 뒤 지정 시각에 공개하도록 설정합니다.").font(.caption).foregroundStyle(.secondary)
                     Button("검토 완료 · YouTube 업로드") {
                         if let index=model.projects.firstIndex(where:{$0.id==item.id}) {
                             model.projects[index].title=editedTitle
@@ -351,7 +369,7 @@ struct PublisherView: View {
             if !model.log.isEmpty { Text(model.log).font(.caption).foregroundStyle(.secondary).lineLimit(3) }
         }
         .padding(20).frame(minWidth:760,minHeight:720)
-        .fileImporter(isPresented:$showOAuthPicker,allowedContentTypes:[.json]) { result in
+        .onChange(of:model.selectedID) { _ in\n            if let item=model.selected { editedTitle=item.title; editedDescription=item.description }\n        }\n        .fileImporter(isPresented:$showOAuthPicker,allowedContentTypes:[.json]) { result in
             if case .success(let url)=result { model.importOAuthJSON(url) }
         }
         .fileImporter(isPresented:$showVideoPicker,allowedContentTypes:[.movie,.mpeg4Movie]) { result in
