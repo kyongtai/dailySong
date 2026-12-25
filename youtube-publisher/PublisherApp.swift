@@ -24,7 +24,7 @@ struct PublishProject: Identifiable {
     @Published var channelName = ""
     @Published var channelID = ""
     @Published var channelThumbnail = ""
-    @Published var privacy = "private"
+    @Published var privacy = "public"
     @Published var progress = 0.0
     @Published var publishAt = ""
     @Published var busy = false
@@ -505,7 +505,7 @@ struct PublisherView: View {
     @State private var importerMode="video"
     @State private var editedTitle=""
     @State private var editedDescription=""
-    @State private var privacy="private"
+    @State private var privacy="public"
     var body: some View {
         VStack(alignment:.leading,spacing:14) {
             HStack {
@@ -530,6 +530,23 @@ struct PublisherView: View {
                 }
             }
             Divider()
+            VStack(alignment:.leading,spacing:6) {
+                Text("업로드 대상 채널").font(.headline)
+                HStack(spacing:10) {
+                    if !model.channelThumbnail.isEmpty, let url = URL(string:model.channelThumbnail) {
+                        AsyncImage(url:url) { image in image.resizable().scaledToFill() } placeholder: { Circle().fill(.quaternary) }
+                            .frame(width:42,height:42).clipShape(Circle())
+                    }
+                    VStack(alignment:.leading,spacing:2) {
+                        Text(model.channelName.isEmpty ? "채널 확인 중..." : model.channelName).font(.subheadline.weight(.semibold))
+                        Text(model.channelID.isEmpty ? "채널 ID를 확인하지 못했습니다." : "채널 ID: \(model.channelID)")
+                            .font(.caption).foregroundStyle(.secondary).textSelection(.enabled)
+                    }
+                    Spacer()
+                    if !model.channelID.isEmpty { Label("확인됨",systemImage:"checkmark.seal.fill").foregroundStyle(.secondary).font(.caption) }
+                }
+                .padding(10).background(.quaternary.opacity(0.35),in:RoundedRectangle(cornerRadius:8))
+            }
             HStack {
                 Text("완성 프로젝트").font(.headline)
                 Spacer()
@@ -546,23 +563,6 @@ struct PublisherView: View {
             }.frame(minHeight:130,maxHeight:210)
             if let item=model.selected {
                 VStack(alignment:.leading,spacing:8) {
-                    VStack(alignment:.leading,spacing:6) {
-                        Text("업로드 대상 채널").font(.headline)
-                        HStack(spacing:10) {
-                            if !model.channelThumbnail.isEmpty, let url = URL(string:model.channelThumbnail) {
-                                AsyncImage(url:url) { image in image.resizable().scaledToFill() } placeholder: { Circle().fill(.quaternary) }
-                                    .frame(width:42,height:42).clipShape(Circle())
-                            }
-                            VStack(alignment:.leading,spacing:2) {
-                                Text(model.channelName.isEmpty ? "채널 확인 중..." : model.channelName).font(.subheadline.weight(.semibold))
-                                Text(model.channelID.isEmpty ? "채널 ID를 확인하지 못했습니다." : "채널 ID: \(model.channelID)")
-                                    .font(.caption).foregroundStyle(.secondary).textSelection(.enabled)
-                            }
-                            Spacer()
-                            if !model.channelID.isEmpty { Label("확인됨",systemImage:"checkmark.seal.fill").foregroundStyle(.secondary).font(.caption) }
-                        }
-                        .padding(10).background(.quaternary.opacity(0.35),in:RoundedRectangle(cornerRadius:8))
-                    }
                     Text("업로드 정보 검토").font(.headline)
                     TextField("YouTube 제목",text:$editedTitle)
                     Text("설명").font(.caption).foregroundStyle(.secondary)
