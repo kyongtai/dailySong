@@ -403,7 +403,8 @@ struct PublisherView: View {
         .padding(20).frame(minWidth:760,minHeight:720)
         .onChange(of:model.selectedID) { _ in
             if let item=model.selected { editedTitle=item.title; editedDescription=item.description }
-        }\n        .fileImporter(isPresented:$showOAuthPicker,allowedContentTypes:[.json]) { result in
+        }
+        .fileImporter(isPresented:$showOAuthPicker,allowedContentTypes:[.json]) { result in
             if case .success(let url)=result { model.importOAuthJSON(url) }
         }
         .fileImporter(isPresented:$showVideoPicker,allowedContentTypes:[.movie,.mpeg4Movie]) { result in
