@@ -21,7 +21,7 @@ for spec in "16 16x16" "32 16x16@2x" "32 32x32" "64 32x32@2x" "128 128x128" "256
   /usr/bin/sips -z "$size" "$size" "$OUT/MoroWavesIcon.png" --out "$ICONSET/icon_${name}.png" >/dev/null
 done
 /usr/bin/iconutil -c icns "$ICONSET" -o "$APP/Contents/Resources/AppIcon.icns"
-/usr/bin/swiftc -O -parse-as-library "$ROOT/AutoPublisherApp.swift" "$ROOT/GeminiService.swift" "$ROOT/AutomationSupport.swift" -o "$APP/Contents/MacOS/$EXECUTABLE" -framework SwiftUI -framework AppKit -framework Security -framework AVFoundation
+/usr/bin/swiftc -O -parse-as-library "$ROOT/AutoPublisherApp.swift" "$ROOT/GeminiService.swift" "$ROOT/AutomationSupport.swift" "$ROOT/StableKeychainAccess.swift" -o "$APP/Contents/MacOS/$EXECUTABLE" -framework SwiftUI -framework AppKit -framework Security -framework AVFoundation
 if [[ -n "$PRESERVED_HELPER" ]]; then
   /bin/cp "$PRESERVED_HELPER" "$APP/Contents/Helpers/MoroWavesKeychainBridge"
   /bin/rm -f "$PRESERVED_HELPER"
