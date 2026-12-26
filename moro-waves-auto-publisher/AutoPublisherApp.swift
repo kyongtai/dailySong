@@ -1158,15 +1158,21 @@ struct ContentView: View {
 
             GroupBox("모바일 대시보드 연결") {
                 VStack(alignment: .leading, spacing: 8) {
-                    Text(studio.dashboardConnectionStatus).font(.caption).foregroundStyle(.secondary)
-                    SecureField("대시보드 연결 키", text: $studio.dashboardSecret)
-                        .textFieldStyle(.roundedBorder)
-                    HStack {
-                        Text("연결 키는 Mac 키체인에만 저장됩니다.")
-                            .font(.caption2).foregroundStyle(.secondary)
-                        Spacer()
-                        Button("키 저장 및 연결") { studio.saveDashboardSecret() }
-                            .disabled(studio.dashboardSecret.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                    HStack(spacing: 7) {
+                        Image(systemName: studio.dashboardConnectionStatus.hasPrefix("연결됨") ? "checkmark.circle.fill" : "antenna.radiowaves.left.and.right")
+                            .foregroundStyle(studio.dashboardConnectionStatus.hasPrefix("연결됨") ? .green : .secondary)
+                        Text(studio.dashboardConnectionStatus).font(.caption).foregroundStyle(.secondary)
+                    }
+                    if !studio.dashboardConnectionStatus.hasPrefix("연결됨") {
+                        SecureField("대시보드 연결 키", text: $studio.dashboardSecret)
+                            .textFieldStyle(.roundedBorder)
+                        HStack {
+                            Text("연결 키는 Mac 키체인에만 저장됩니다.")
+                                .font(.caption2).foregroundStyle(.secondary)
+                            Spacer()
+                            Button("키 저장 및 연결") { studio.saveDashboardSecret() }
+                                .disabled(studio.dashboardSecret.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                        }
                     }
                     Link("모바일 대시보드 열기", destination: URL(string: "https://moro-waves-dashboard.vercel.app")!)
                         .font(.caption)
