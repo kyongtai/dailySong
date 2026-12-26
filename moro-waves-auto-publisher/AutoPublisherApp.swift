@@ -1102,11 +1102,11 @@ struct ContentView: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 16) {
+        VStack(alignment: .leading, spacing: 13) {
             HStack(alignment: .center) {
                 VStack(alignment: .leading, spacing: 4) {
                     Text("MORO WAVES").font(.system(size: 25, weight: .bold, design: .rounded))
-                    Text("AUTO PUBLISHER").font(.caption).tracking(3).foregroundStyle(.secondary)
+                    HStack(spacing: 8) {\n                        Text("AUTO PUBLISHER").font(.caption).tracking(3).foregroundStyle(.secondary)\n                        Text("v1.0.2").font(.caption2.monospaced()).foregroundStyle(.tertiary)\n                    }
                 }
                 Spacer()
                 Button("업데이트") {
