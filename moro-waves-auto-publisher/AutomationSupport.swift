@@ -118,22 +118,11 @@ enum AutomaticYouTubePublisher {
     private static let service = "com.moro.youtube-publisher"
 
     private static func secret(_ account: String) throws -> String {
-        let query: [String: Any] = [
-            kSecClass as String: kSecClassGenericPassword,
-            kSecAttrService as String: service,
-            kSecAttrAccount as String: account,
-            kSecReturnData as String: true,
-            kSecMatchLimit as String: kSecMatchLimitOne
-        ]
-        var result: CFTypeRef?
-        let status = SecItemCopyMatching(query as CFDictionary, &result)
-        guard status == errSecSuccess, let data = result as? Data,
-              let value = String(data: data, encoding: .utf8), !value.isEmpty else {
-            throw NSError(domain: "AutoYouTube", code: Int(status), userInfo: [NSLocalizedDescriptionKey: "YouTube Publisher 키체인 항목을 찾을 수 없습니다: \(account). Publisher 앱에서 Google 계정을 먼저 연결하세요."])
+        guard let value = StableKeychainAccess.read(service: service, account: account), !value.isEmpty else {
+            throw NSError(domain: "AutoYouTube", code: 1, userInfo: [NSLocalizedDescriptionKey: "YouTube Publisher 키체인 항목을 찾을 수 없습니다: \(account). Publisher 앱에서 Google 계정을 먼저 연결하세요."])
         }
         return value
     }
-
     private static func form(_ values: [String: String]) -> Data {
         let allowed = CharacterSet(charactersIn: "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~")
         return Data(values.map { key, value in
