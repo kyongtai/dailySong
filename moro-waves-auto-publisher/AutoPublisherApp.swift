@@ -1116,66 +1116,71 @@ struct ContentView: View {
                 }.disabled(automation.isRunning || automation.needsRecovery || studio.isUpdating)
             }
 
-            GroupBox("Google 연결 및 업로드 채널") {
-                HStack(alignment: .center, spacing: 12) {
-                    if !studio.youtubeChannelThumbnail.isEmpty, let url = URL(string: studio.youtubeChannelThumbnail) {
-                        AsyncImage(url: url) { image in
-                            image.resizable().scaledToFill()
-                        } placeholder: {
-                            Circle().fill(.quaternary)
-                        }
-                        .frame(width: 42, height: 42)
-                        .clipShape(Circle())
-                    } else {
-                        Image(systemName: studio.isGoogleConnected ? "checkmark.circle.fill" : "person.crop.circle")
-                            .font(.system(size: 34))
-                            .foregroundStyle(studio.isGoogleConnected ? .green : .secondary)
-                            .frame(width: 42, height: 42)
-                    }
-                    VStack(alignment: .leading, spacing: 3) {
-                        HStack(spacing: 6) {
-                            Text(studio.googleConnectionStatus).font(.subheadline.weight(.semibold))
-                            if studio.isGoogleConnected {
-                                Image(systemName: "checkmark.seal.fill").foregroundStyle(.green)
+            GroupBox("연결 상태") {
+                HStack(alignment: .top, spacing: 18) {
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text("YouTube 채널").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+                        HStack(alignment: .center, spacing: 9) {
+                            if !studio.youtubeChannelThumbnail.isEmpty, let url = URL(string: studio.youtubeChannelThumbnail) {
+                                AsyncImage(url: url) { image in
+                                    image.resizable().scaledToFill()
+                                } placeholder: {
+                                    Circle().fill(.quaternary)
+                                }
+                                .frame(width: 34, height: 34)
+                                .clipShape(Circle())
+                            } else {
+                                Image(systemName: studio.isGoogleConnected ? "checkmark.circle.fill" : "person.crop.circle")
+                                    .font(.system(size: 30))
+                                    .foregroundStyle(studio.isGoogleConnected ? .green : .secondary)
+                                    .frame(width: 34, height: 34)
+                            }
+                            VStack(alignment: .leading, spacing: 3) {
+                                HStack(spacing: 5) {
+                                    Text(studio.googleConnectionStatus).font(.caption.weight(.semibold))
+                                    if studio.isGoogleConnected {
+                                        Image(systemName: "checkmark.seal.fill").foregroundStyle(.green)
+                                    }
+                                }
+                                Text(studio.youtubeChannelName.isEmpty ? "채널 확인 불가" : studio.youtubeChannelName)
+                                    .font(.caption)
+                                    .lineLimit(1)
+                                Text(studio.youtubeChannelID.isEmpty ? "채널 ID 없음" : "채널 ID: \(studio.youtubeChannelID)")
+                                    .font(.caption2).foregroundStyle(.secondary).textSelection(.enabled).lineLimit(1)
                             }
                         }
-                        Text(studio.youtubeChannelName.isEmpty ? "업로드 채널을 확인할 수 없습니다." : studio.youtubeChannelName)
-                            .font(.callout)
-                        Text(studio.youtubeChannelID.isEmpty ? "채널 ID 없음" : "채널 ID: \(studio.youtubeChannelID)")
-                            .font(.caption2).foregroundStyle(.secondary).textSelection(.enabled)
+                        Button("채널 새로고침") {
+                            Task { await studio.refreshGoogleConnection() }
+                        }
+                        .font(.caption)
+                        .disabled(studio.isCheckingGoogleConnection || automation.isRunning)
                     }
-                    Spacer(minLength: 8)
-                    Button("새로고침") {
-                        Task { await studio.refreshGoogleConnection() }
-                    }
-                    .disabled(studio.isCheckingGoogleConnection || automation.isRunning)
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(4)
-            }
+                    .frame(maxWidth: .infinity, alignment: .leading)
 
+                    Divider()
 
-
-            GroupBox("모바일 대시보드 연결") {
-                VStack(alignment: .leading, spacing: 8) {
-                    HStack(spacing: 7) {
-                        Image(systemName: studio.dashboardConnectionStatus.hasPrefix("연결됨") ? "checkmark.circle.fill" : "antenna.radiowaves.left.and.right")
-                            .foregroundStyle(studio.dashboardConnectionStatus.hasPrefix("연결됨") ? .green : .secondary)
-                        Text(studio.dashboardConnectionStatus).font(.caption).foregroundStyle(.secondary)
-                    }
-                    if !studio.dashboardConnectionStatus.hasPrefix("연결됨") {
-                        SecureField("대시보드 연결 키", text: $studio.dashboardSecret)
-                            .textFieldStyle(.roundedBorder)
-                        HStack {
-                            Text("연결 키는 Mac 키체인에만 저장됩니다.")
-                                .font(.caption2).foregroundStyle(.secondary)
-                            Spacer()
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text("모바일 대시보드").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+                        HStack(alignment: .top, spacing: 7) {
+                            Image(systemName: studio.dashboardConnectionStatus.hasPrefix("연결됨") ? "checkmark.circle.fill" : "antenna.radiowaves.left.and.right")
+                                .foregroundStyle(studio.dashboardConnectionStatus.hasPrefix("연결됨") ? .green : .secondary)
+                            Text(studio.dashboardConnectionStatus)
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                                .textSelection(.enabled)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                        if !studio.dashboardConnectionStatus.hasPrefix("연결됨") {
+                            SecureField("대시보드 연결 키", text: $studio.dashboardSecret)
+                                .textFieldStyle(.roundedBorder)
                             Button("키 저장 및 연결") { studio.saveDashboardSecret() }
+                                .font(.caption)
                                 .disabled(studio.dashboardSecret.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                         }
+                        Link("대시보드 열기", destination: URL(string: "https://moro-waves-dashboard.vercel.app")!)
+                            .font(.caption)
                     }
-                    Link("모바일 대시보드 열기", destination: URL(string: "https://moro-waves-dashboard.vercel.app")!)
-                        .font(.caption)
+                    .frame(maxWidth: .infinity, alignment: .leading)
                 }
                 .padding(4)
             }
