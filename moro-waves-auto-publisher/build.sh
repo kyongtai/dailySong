@@ -40,6 +40,9 @@ echo "Code-signing identity details (for Keychain prompt diagnosis):"
 /usr/bin/codesign -dv --verbose=4 "$APP" 2>&1 | /usr/bin/grep -E "^(Identifier|CDHash|Authority|TeamIdentifier)=" || true
 echo "Designated requirement:"
 /usr/bin/codesign -dr - "$APP" 2>&1 || true
+echo "Stable Keychain helper signature:"
+/usr/bin/codesign -dv --verbose=4 "$APP/Contents/Helpers/MoroWavesKeychainBridge" 2>&1 | /usr/bin/grep -E "^(Identifier|CDHash|Authority|TeamIdentifier)=" || true
+/usr/bin/codesign -dr - "$APP/Contents/Helpers/MoroWavesKeychainBridge" 2>&1 || true
 /usr/bin/codesign --verify --deep --strict "$APP"
 /usr/bin/plutil -lint "$APP/Contents/Info.plist"
 echo "Built and verified: $APP"
