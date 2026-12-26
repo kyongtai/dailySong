@@ -9,10 +9,7 @@ enum DashboardKeychain {
     private static let service = "com.moro.waves-dashboard"
     private static let account = "agent-secret"
     static func load() -> String? {
-        let query: [String: Any] = [kSecClass as String:kSecClassGenericPassword,kSecAttrService as String:service,kSecAttrAccount as String:account,kSecReturnData as String:true,kSecMatchLimit as String:kSecMatchLimitOne]
-        var result: CFTypeRef?
-        guard SecItemCopyMatching(query as CFDictionary,&result) == errSecSuccess, let data = result as? Data else { return nil }
-        return String(data:data,encoding:.utf8)
+        StableKeychainAccess.read(service: service, account: account)
     }
     static func save(_ value: String) throws {
         guard !value.isEmpty else { throw NSError(domain:"DashboardKeychain",code:1,userInfo:[NSLocalizedDescriptionKey:"연결 키를 입력하세요."]) }
