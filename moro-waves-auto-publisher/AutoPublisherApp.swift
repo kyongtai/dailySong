@@ -4,6 +4,32 @@ import UniformTypeIdentifiers
 import Security
 import AVFoundation
 
+
+enum DashboardKeychain {
+    private static let service = "com.moro.waves-dashboard"
+    private static let account = "agent-secret"
+    static func load() -> String? {
+        let query: [String: Any] = [kSecClass as String:kSecClassGenericPassword,kSecAttrService as String:service,kSecAttrAccount as String:account,kSecReturnData as String:true,kSecMatchLimit as String:kSecMatchLimitOne]
+        var result: CFTypeRef?
+        guard SecItemCopyMatching(query as CFDictionary,&result) == errSecSuccess, let data = result as? Data else { return nil }
+        return String(data:data,encoding:.utf8)
+    }
+    static func save(_ value: String) throws {
+        guard !value.isEmpty else { throw NSError(domain:"DashboardKeychain",code:1,userInfo:[NSLocalizedDescriptionKey:"연결 키를 입력하세요."]) }
+        let query: [String: Any] = [kSecClass as String:kSecClassGenericPassword,kSecAttrService as String:service,kSecAttrAccount as String:account]
+        let data = Data(value.utf8)
+        let status = SecItemUpdate(query as CFDictionary,[kSecValueData as String:data] as CFDictionary)
+        if status == errSecItemNotFound {
+            var create = query
+            create[kSecValueData as String] = data
+            let added = SecItemAdd(create as CFDictionary,nil)
+            guard added == errSecSuccess else { throw NSError(domain:"DashboardKeychain",code:Int(added),userInfo:[NSLocalizedDescriptionKey:"키체인 저장 실패"]) }
+        } else if status != errSecSuccess {
+            throw NSError(domain:"DashboardKeychain",code:Int(status),userInfo:[NSLocalizedDescriptionKey:"키체인 갱신 실패"])
+        }
+    }
+}
+
 struct AutoPublisherSettings: Codable { var playlistSelectionCount: Int = 10 }
 
 struct Track: Identifiable, Hashable, Sendable {
@@ -66,6 +92,9 @@ final class Studio: ObservableObject {
     @Published var youtubeChannelName = ""
     @Published var youtubeChannelID = ""
     @Published var youtubeChannelThumbnail = ""
+    @Published var dashboardSecret = DashboardKeychain.load() ?? ""
+    @Published var dashboardConnectionStatus = "대시보드 연결 설정 필요"
+    private var lastDashboardHeartbeat = Date.distantPast
     private var updateProcess: Process?
     private var progressTimer: Timer?
     private var videoStartedAt: Date?
@@ -76,7 +105,14 @@ final class Studio: ObservableObject {
         migrateProjectDataFolder()
         locateFFmpeg()
         loadSettings()
-        progressTimer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in Task { @MainActor in self?.refreshVideoProgress(); self?.refreshUpdateStatus() } }
+        progressTimer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in Task { @MainActor in
+            self?.refreshVideoProgress()
+            self?.refreshUpdateStatus()
+            if let self, Date().timeIntervalSince(self.lastDashboardHeartbeat) >= 10 {
+                self.lastDashboardHeartbeat = Date()
+                await self.sendDashboardHeartbeat()
+            }
+        } }
         Task { await refreshGoogleConnection() }
         Task { await schedulerLoop() }
     }
@@ -99,6 +135,77 @@ final class Studio: ObservableObject {
             youtubeChannelName = ""
             youtubeChannelID = ""
             youtubeChannelThumbnail = ""
+        }
+    }
+
+
+    func saveDashboardSecret() {
+        do {
+            try DashboardKeychain.save(dashboardSecret.trimmingCharacters(in: .whitespacesAndNewlines))
+            dashboardConnectionStatus = "연결 키 저장 완료 · 상태 전송 대기"
+            Task { await sendDashboardHeartbeat() }
+        } catch {
+            dashboardConnectionStatus = "키 저장 실패: \(error.localizedDescription)"
+        }
+    }
+
+    private func sendDashboardHeartbeat() async {
+        let secret = dashboardSecret.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !secret.isEmpty else { dashboardConnectionStatus = "연결 키를 입력하세요."; return }
+        let endpoint = URL(string: "https://moro-waves-dashboard.vercel.app/api/heartbeat")!
+        let isRunning = automation.isRunning
+        let progress = isVideoRendering ? videoProgress * 100 : (isUploading ? uploadProgress * 100 : playlistProgress * 100)
+        let stage: String
+        if isUploading { stage = "YouTube 업로드" }
+        else if isVideoRendering { stage = "영상 렌더링" }
+        else if isAnalyzing { stage = "트랙 분석" }
+        else if isGeneratingImage { stage = "배경 이미지 생성" }
+        else if isRunning { stage = "플레이리스트 제작" }
+        else { stage = "대기 중" }
+        let stepNames = ["음원 선정", "트랙 분석 및 메타데이터", "영상 렌더링", "YouTube 업로드", "원본 음원 정리"]
+        let steps: [[String: String]] = stepNames.enumerated().map { index, name in
+            let state: String
+            if index == 0 { state = tracks.isEmpty ? "대기" : "완료" }
+            else if index == 1 { state = !metadataJSON.isEmpty ? "완료" : (isAnalyzing ? "진행 중" : "대기") }
+            else if index == 2 { state = videoProgress >= 1 ? "완료" : (isVideoRendering ? "진행 중" : (videoStatus == "영상 제작 완료" ? "완료" : "대기")) }
+            else if index == 3 { state = uploadProgress >= 1 ? "완료" : (isUploading ? "진행 중" : (uploadStatus.contains("완료") ? "완료" : "대기")) }
+            else { state = automation.logText.contains("원본 이동") || automation.logText.contains("업로드 완료") ? "완료" : "대기" }
+            let detail = index == 2 ? videoProgressLabel : (index == 3 ? uploadStatus : (index == 1 ? status : ""))
+            return ["state": state, "detail": detail]
+        }
+        let logLines = automation.logText.split(separator: "\n").suffix(40).map { line -> [String: String] in
+            let value = String(line)
+            return ["message": value, "time": String(value.prefix(26))]
+        }
+        let payload: [String: Any] = [
+            "status": status,
+            "stage": stage,
+            "detail": isVideoRendering ? videoProgressLabel : (isUploading ? uploadStatus : status),
+            "jobTitle": projectName,
+            "progress": progress,
+            "progressLabel": isVideoRendering ? "영상 렌더링 진행률" : (isUploading ? "YouTube 업로드 진행률" : "플레이리스트 제작 진행률"),
+            "elapsed": isVideoRendering ? videoProgressLabel : "",
+            "isRunning": isRunning,
+            "googleConnected": isGoogleConnected,
+            "channelName": youtubeChannelName,
+            "lastRunAt": automation.lastRunAt.map { ISO8601DateFormatter().string(from: $0) } as Any? ?? NSNull(),
+            "nextRunAt": automation.nextRunAt.map { ISO8601DateFormatter().string(from: $0) } as Any? ?? NSNull(),
+            "tracks": tracks.map { ["title": trackTitle(from: $0.url), "state": $0.analysis == nil ? "선정 완료" : "분석 완료"] },
+            "steps": steps,
+            "logs": logLines
+        ]
+        do {
+            var request = URLRequest(url: endpoint)
+            request.httpMethod = "POST"
+            request.timeoutInterval = 12
+            request.setValue("Bearer \(secret)", forHTTPHeaderField: "Authorization")
+            request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+            request.httpBody = try JSONSerialization.data(withJSONObject: payload, options: [.fragmentsAllowed])
+            let (_, response) = try await URLSession.shared.data(for: request)
+            let code = (response as? HTTPURLResponse)?.statusCode ?? -1
+            dashboardConnectionStatus = (200...299).contains(code) ? "연결됨 · 10초마다 상태 전송" : "전송 실패 · HTTP \(code)"
+        } catch {
+            dashboardConnectionStatus = "전송 오류: \(error.localizedDescription)"
         }
     }
 
@@ -1047,6 +1154,25 @@ struct ContentView: View {
                 .padding(4)
             }
 
+
+
+            GroupBox("모바일 대시보드 연결") {
+                VStack(alignment: .leading, spacing: 8) {
+                    Text(studio.dashboardConnectionStatus).font(.caption).foregroundStyle(.secondary)
+                    SecureField("대시보드 연결 키", text: $studio.dashboardSecret)
+                        .textFieldStyle(.roundedBorder)
+                    HStack {
+                        Text("연결 키는 Mac 키체인에만 저장됩니다.")
+                            .font(.caption2).foregroundStyle(.secondary)
+                        Spacer()
+                        Button("키 저장 및 연결") { studio.saveDashboardSecret() }
+                            .disabled(studio.dashboardSecret.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                    }
+                    Link("모바일 대시보드 열기", destination: URL(string: "https://moro-waves-dashboard.vercel.app")!)
+                        .font(.caption)
+                }
+                .padding(4)
+            }
 
             GroupBox("자동 플레이리스트") {
                 VStack(alignment: .leading, spacing: 12) {
