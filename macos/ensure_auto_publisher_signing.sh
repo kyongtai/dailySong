@@ -27,7 +27,7 @@ find_identity() {
 }
 
 configure_signing_key_access() {
-  local marker="$HOME/Library/Application Support/MORO WAVES Auto Publisher/signing-key-access-configured"
+  local marker="$HOME/Library/Application Support/MORO WAVES Auto Publisher/signing-key-access-configured-v2"
   [[ -f "$marker" ]] && return 0
 
   echo "코드 서명 키의 자동 접근 권한을 설정합니다. 최초 1회만 키체인 암호가 필요합니다." >&2
@@ -50,7 +50,7 @@ APPLESCRIPT
   }
 
   if ! /usr/bin/security set-key-partition-list \
-      -S "apple-tool:,apple:" -k "$keychain_password" \
+      -S "apple-tool:,apple:,codesign:" -k "$keychain_password" \
       -l "$IDENTITY_NAME" -s -t private "$KEYCHAIN" >/dev/null; then
     unset keychain_password
     echo "오류: 코드 서명 키 접근 권한 설정에 실패했습니다. 키체인 암호를 확인하세요." >&2
