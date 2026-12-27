@@ -1,17 +1,15 @@
-import { list, get } from "@vercel/blob";
 export default async function handler(req, res) {
-  if (req.method !== "GET") { res.setHeader("Allow","GET"); return res.status(405).json({error:"Method not allowed"}); }
-  res.setHeader("Cache-Control","no-store, max-age=0");
+  if (req.method !== "GET") { res.setHeader("Allow", "GET"); return res.status(405).json({ error: "Method not allowed" }); }
+  res.setHeader("Cache-Control", "no-store, max-age=0");
+  const base = (process.env.DASHBOARD_STATUS_WORKER_URL || "").replace(/\/+$/, "");
+  if (!base) return res.status(503).json({ error: "Status service not configured", detail: "DASHBOARD_STATUS_WORKER_URL is missing" });
   try {
-    const found = await list({prefix:"publisher/status/latest.json"});
-    if (!found.blobs || !found.blobs.length) return res.status(200).json({status:{macOnline:false,status:"Mac 연결 대기",progress:0,tracks:[],steps:[],logs:[]}});
-    const item = found.blobs.sort((a,b)=>new Date(b.uploadedAt)-new Date(a.uploadedAt))[0];
-    const result = await get(item.url,{access:"private"});
-    if (!result || !result.stream) return res.status(200).json({status:{macOnline:false,status:"상태 데이터 없음",progress:0}});
-    const text = await new Response(result.stream).text();
-    const status = JSON.parse(text);
-    const age = Date.now() - new Date(status.updatedAt).getTime();
-    status.macOnline = Number.isFinite(age) && age < 35 * 60 * 1000;
-    return res.status(200).json({status});
-  } catch (e) { return res.status(500).json({error:"Status unavailable",detail:String(e.message||e).slice(0,200)}); }
+    const response = await fetch(`${base}/status`, { headers: { accept: "application/json" }, cache: "no-store" });
+    const text = await response.text();
+    res.status(response.status);
+    res.setHeader("Content-Type", "application/json; charset=utf-8");
+    return res.send(text);
+  } catch (e) {
+    return res.status(502).json({ error: "Status service unavailable", detail: String(e.message || e).slice(0, 200) });
+  }
 }
