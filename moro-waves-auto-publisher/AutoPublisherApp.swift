@@ -105,9 +105,13 @@ final class Studio: ObservableObject {
         progressTimer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in Task { @MainActor in
             self?.refreshVideoProgress()
             self?.refreshUpdateStatus()
-            if let self, Date().timeIntervalSince(self.lastDashboardHeartbeat) >= 10 {
-                self.lastDashboardHeartbeat = Date()
-                await self.sendDashboardHeartbeat()
+            if let self {
+                let dashboardBusy = self.automation.isRunning || self.isVideoRendering || self.isUploading || self.isAnalyzing || self.isGeneratingImage
+                let heartbeatInterval: TimeInterval = dashboardBusy ? 30 : 30 * 60
+                if Date().timeIntervalSince(self.lastDashboardHeartbeat) >= heartbeatInterval {
+                    self.lastDashboardHeartbeat = Date()
+                    await self.sendDashboardHeartbeat()
+                }
             }
         } }
         Task { await refreshGoogleConnection() }
