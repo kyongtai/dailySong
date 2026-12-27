@@ -95,6 +95,7 @@ final class Studio: ObservableObject {
     private var lastDashboardPresenceCheck = Date.distantPast
     private var dashboardIsActive = false
     private var lastDashboardPayloadSignature = ""
+    private var isSendingDashboardHeartbeat = false
     private var dashboardChangeTask: Task<Void, Never>?
     private var dashboardSubscriptions = Set<AnyCancellable>()
     private var updateProcess: Process?
@@ -159,10 +160,14 @@ final class Studio: ObservableObject {
 
     private func scheduleDashboardHeartbeat() {
         dashboardChangeTask?.cancel()
-        dashboardChangeTask = Task { @MainActor in
+        dashboardChangeTask = Task { @MainActor [weak self] in
             try? await Task.sleep(nanoseconds: 500_000_000)
-            guard !Task.isCancelled else { return }
-            await sendDashboardHeartbeat()
+            guard !Task.isCancelled, let self else { return }
+            // Keep the debounce task separate from the network task.
+            // Cancelling a newer debounce must not cancel an in-flight URLSession request.
+            Task { @MainActor [weak self] in
+                await self?.sendDashboardHeartbeat()
+            }
         }
     }
 
@@ -186,7 +191,9 @@ final class Studio: ObservableObject {
     }
 
     private func sendDashboardHeartbeat(force: Bool = false) async {
-        guard dashboardIsActive else { return }
+        guard dashboardIsActive, !isSendingDashboardHeartbeat else { return }
+        isSendingDashboardHeartbeat = true
+        defer { isSendingDashboardHeartbeat = false }
         let secret = dashboardSecret.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !secret.isEmpty else { dashboardConnectionStatus = "연결 키를 입력하세요."; return }
         let endpoint = URL(string: "https://moro-waves-dashboard.vercel.app/api/heartbeat")!
