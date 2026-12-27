@@ -25,6 +25,24 @@ final class AutomationRunStore: ObservableObject {
            let state = try? JSONDecoder().decode(SavedState.self, from: data) {
             lastRunAt = state.lastRunAt
             nextRunAt = state.nextRunAt
+            // 기존 저장 일정에 남아 있는 시·분·초를 오전 9시로 보정합니다.
+            if let savedNextRun = nextRunAt {
+                var parts = Calendar.current.dateComponents([.year, .month, .day], from: savedNextRun)
+                parts.hour = 9
+                parts.minute = 0
+                parts.second = 0
+                var corrected = Calendar.current.date(from: parts) ?? savedNextRun
+                while corrected <= Date() {
+                    corrected = Calendar.current.date(byAdding: .day, value: 3, to: corrected) ?? corrected.addingTimeInterval(interval)
+                    var nextParts = Calendar.current.dateComponents([.year, .month, .day], from: corrected)
+                    nextParts.hour = 9
+                    nextParts.minute = 0
+                    nextParts.second = 0
+                    corrected = Calendar.current.date(from: nextParts) ?? corrected
+                }
+                nextRunAt = corrected
+                if corrected != savedNextRun { saveState() }
+            }
             needsRecovery = state.runInProgress
             if state.runInProgress {
                 append("[복구 대기] 이전 실행이 정상 종료되지 않았습니다. 앱 시작 후 미완료 작업을 복구합니다.")
