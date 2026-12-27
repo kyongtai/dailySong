@@ -11,7 +11,7 @@ export default async function handler(req, res) {
     const text = await new Response(result.stream).text();
     const status = JSON.parse(text);
     const age = Date.now() - new Date(status.updatedAt).getTime();
-    status.macOnline = Number.isFinite(age) && age < 45000;
+    status.macOnline = Number.isFinite(age) && age < 35 * 60 * 1000;
     return res.status(200).json({status});
   } catch (e) { return res.status(500).json({error:"Status unavailable",detail:String(e.message||e).slice(0,200)}); }
 }
