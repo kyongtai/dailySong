@@ -59,9 +59,10 @@ export default {
         if (!row) return json({ status: DEFAULT_STATUS });
         const status = JSON.parse(row.payload);
         const age = Date.now() - new Date(status.updatedAt || row.updated_at).getTime();
-        const presence = await env.DB.prepare("SELECT active_until FROM dashboard_presence WHERE id = 1").first();
+        const presence = await env.DB.prepare("SELECT active_until, publisher_seen_at FROM dashboard_presence WHERE id = 1").first();
         const dashboardActive = !!presence && Number(presence.active_until) > Date.now();
-        status.macOnline = dashboardActive && Number.isFinite(age) && age < 2 * 60 * 1000;
+        const publisherActive = !!presence && Number(presence.publisher_seen_at) > Date.now() - 45 * 1000;
+        status.macOnline = dashboardActive && publisherActive;
         return json({ status });
       } catch (error) {
         return json({ error: "Status unavailable", detail: String(error?.message || error).slice(0, 200) }, 500);
@@ -84,7 +85,11 @@ export default {
     if (url.pathname === "/dashboard-active" && request.method === "GET") {
       try {
         const row = await env.DB.prepare("SELECT active_until FROM dashboard_presence WHERE id = 1").first();
-        return json({ active: !!row && Number(row.active_until) > Date.now() });
+        const active = !!row && Number(row.active_until) > Date.now();
+        if (active) {
+          await env.DB.prepare("UPDATE dashboard_presence SET publisher_seen_at = ? WHERE id = 1").bind(Date.now()).run();
+        }
+        return json({ active });
       } catch (error) {
         return json({ error: "Presence check failed", detail: String(error?.message || error).slice(0, 200) }, 500);
       }
