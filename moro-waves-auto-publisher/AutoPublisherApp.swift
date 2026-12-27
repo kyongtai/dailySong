@@ -92,7 +92,8 @@ final class Studio: ObservableObject {
     @Published var youtubeChannelThumbnail = ""
     @Published var dashboardSecret = DashboardKeychain.load() ?? ""
     @Published var dashboardConnectionStatus = "대시보드 연결 설정 필요"
-    private var lastDashboardHeartbeat = Date.distantPast
+    private var lastDashboardPresenceCheck = Date.distantPast
+    private var dashboardIsActive = false
     private var lastDashboardPayloadSignature = ""
     private var dashboardChangeTask: Task<Void, Never>?
     private var dashboardSubscriptions = Set<AnyCancellable>()
@@ -109,8 +110,8 @@ final class Studio: ObservableObject {
         progressTimer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in Task { @MainActor in
             self?.refreshVideoProgress()
             self?.refreshUpdateStatus()
-            if let self, Date().timeIntervalSince(self.lastDashboardHeartbeat) >= 5 * 60 {
-                await self.sendDashboardHeartbeat(force: true)
+            if let self, Date().timeIntervalSince(self.lastDashboardPresenceCheck) >= 15 {
+                await self.refreshDashboardPresence()
             }
         } }
         objectWillChange
@@ -119,7 +120,7 @@ final class Studio: ObservableObject {
         automation.objectWillChange
             .sink { [weak self] _ in self?.scheduleDashboardHeartbeat() }
             .store(in: &dashboardSubscriptions)
-        Task { await sendDashboardHeartbeat(force: true) }
+        Task { await refreshDashboardPresence() }
         Task { await refreshGoogleConnection() }
         Task { await schedulerLoop() }
     }
@@ -150,7 +151,7 @@ final class Studio: ObservableObject {
         do {
             try DashboardKeychain.save(dashboardSecret.trimmingCharacters(in: .whitespacesAndNewlines))
             dashboardConnectionStatus = "연결 키 저장 완료 · 상태 전송 대기"
-            Task { await sendDashboardHeartbeat(force: true) }
+            Task { await refreshDashboardPresence() }
         } catch {
             dashboardConnectionStatus = "키 저장 실패: \(error.localizedDescription)"
         }
@@ -165,7 +166,27 @@ final class Studio: ObservableObject {
         }
     }
 
+    private func refreshDashboardPresence() async {
+        lastDashboardPresenceCheck = Date()
+        let endpoint = URL(string: "https://moro-waves-dashboard.vercel.app/api/dashboard-active")!
+        do {
+            var request = URLRequest(url: endpoint)
+            request.httpMethod = "GET"
+            request.timeoutInterval = 8
+            let (data, response) = try await URLSession.shared.data(for: request)
+            guard (response as? HTTPURLResponse)?.statusCode == 200,
+                  let value = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return }
+            let active = value["active"] as? Bool ?? false
+            let becameActive = active && !dashboardIsActive
+            dashboardIsActive = active
+            if becameActive { await sendDashboardHeartbeat(force: true) }
+        } catch {
+            dashboardIsActive = false
+        }
+    }
+
     private func sendDashboardHeartbeat(force: Bool = false) async {
+        guard dashboardIsActive else { return }
         let secret = dashboardSecret.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !secret.isEmpty else { dashboardConnectionStatus = "연결 키를 입력하세요."; return }
         let endpoint = URL(string: "https://moro-waves-dashboard.vercel.app/api/heartbeat")!
@@ -226,8 +247,7 @@ final class Studio: ObservableObject {
             let code = (response as? HTTPURLResponse)?.statusCode ?? -1
             if (200...299).contains(code) {
                 lastDashboardPayloadSignature = signature
-                lastDashboardHeartbeat = Date()
-                dashboardConnectionStatus = "연결됨 · 상태 변경 시 전송 / 5분 생존 확인"
+                dashboardConnectionStatus = "연결됨 · 대시보드 접속 중에만 상태 전송"
             } else {
                 dashboardConnectionStatus = "전송 실패 · HTTP \(code)"
             }
