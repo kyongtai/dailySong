@@ -5,5 +5,5 @@ compatibility_date = "2026-12-27"
 [[d1_databases]]
 binding = "DB"
 database_name = "moro-waves-dashboard-status"
-database_id = "PASTE_D1_DATABASE_ID_HERE"
+database_id = "7a281c97-4bad-4ad9-882b-480729545746"
 migrations_dir = "migrations"
