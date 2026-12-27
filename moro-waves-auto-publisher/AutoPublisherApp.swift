@@ -3,6 +3,7 @@ import AppKit
 import UniformTypeIdentifiers
 import Security
 import AVFoundation
+import Combine
 
 
 enum DashboardKeychain {
@@ -92,6 +93,9 @@ final class Studio: ObservableObject {
     @Published var dashboardSecret = DashboardKeychain.load() ?? ""
     @Published var dashboardConnectionStatus = "대시보드 연결 설정 필요"
     private var lastDashboardHeartbeat = Date.distantPast
+    private var lastDashboardPayloadSignature = ""
+    private var dashboardChangeTask: Task<Void, Never>?
+    private var dashboardSubscriptions = Set<AnyCancellable>()
     private var updateProcess: Process?
     private var progressTimer: Timer?
     private var videoStartedAt: Date?
@@ -105,15 +109,17 @@ final class Studio: ObservableObject {
         progressTimer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in Task { @MainActor in
             self?.refreshVideoProgress()
             self?.refreshUpdateStatus()
-            if let self {
-                let dashboardBusy = self.automation.isRunning || self.isVideoRendering || self.isUploading || self.isAnalyzing || self.isGeneratingImage
-                let heartbeatInterval: TimeInterval = dashboardBusy ? 30 : 30 * 60
-                if Date().timeIntervalSince(self.lastDashboardHeartbeat) >= heartbeatInterval {
-                    self.lastDashboardHeartbeat = Date()
-                    await self.sendDashboardHeartbeat()
-                }
+            if let self, Date().timeIntervalSince(self.lastDashboardHeartbeat) >= 5 * 60 {
+                await self.sendDashboardHeartbeat()
             }
         } }
+        objectWillChange
+            .sink { [weak self] _ in self?.scheduleDashboardHeartbeat() }
+            .store(in: &dashboardSubscriptions)
+        automation.objectWillChange
+            .sink { [weak self] _ in self?.scheduleDashboardHeartbeat() }
+            .store(in: &dashboardSubscriptions)
+        Task { await sendDashboardHeartbeat(force: true) }
         Task { await refreshGoogleConnection() }
         Task { await schedulerLoop() }
     }
@@ -150,12 +156,22 @@ final class Studio: ObservableObject {
         }
     }
 
-    private func sendDashboardHeartbeat() async {
+    private func scheduleDashboardHeartbeat() {
+        dashboardChangeTask?.cancel()
+        dashboardChangeTask = Task { @MainActor in
+            try? await Task.sleep(nanoseconds: 500_000_000)
+            guard !Task.isCancelled else { return }
+            await sendDashboardHeartbeat()
+        }
+    }
+
+    private func sendDashboardHeartbeat(force: Bool = false) async {
         let secret = dashboardSecret.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !secret.isEmpty else { dashboardConnectionStatus = "연결 키를 입력하세요."; return }
         let endpoint = URL(string: "https://moro-waves-dashboard.vercel.app/api/heartbeat")!
         let isRunning = automation.isRunning
-        let progress = isVideoRendering ? videoProgress * 100 : (isUploading ? uploadProgress * 100 : playlistProgress * 100)
+        let rawProgress = isVideoRendering ? videoProgress : (isUploading ? uploadProgress : playlistProgress)
+        let progress = floor(rawProgress * 20) / 20 * 100
         let stage: String
         if isUploading { stage = "YouTube 업로드" }
         else if isVideoRendering { stage = "영상 렌더링" }
@@ -171,7 +187,7 @@ final class Studio: ObservableObject {
             else if index == 2 { state = videoProgress >= 1 ? "완료" : (isVideoRendering ? "진행 중" : (videoStatus == "영상 제작 완료" ? "완료" : "대기")) }
             else if index == 3 { state = uploadProgress >= 1 ? "완료" : (isUploading ? "진행 중" : (uploadStatus.contains("완료") ? "완료" : "대기")) }
             else { state = automation.logText.contains("원본 이동") || automation.logText.contains("업로드 완료") ? "완료" : "대기" }
-            let detail = index == 2 ? videoProgressLabel : (index == 3 ? uploadStatus : (index == 1 ? status : ""))
+            let detail = index == 2 ? "영상 렌더링 중" : (index == 3 ? uploadStatus : (index == 1 ? status : ""))
             return ["state": state, "detail": detail]
         }
         let logLines = automation.logText.split(separator: "\n").suffix(40).map { line -> [String: String] in
@@ -181,11 +197,11 @@ final class Studio: ObservableObject {
         let payload: [String: Any] = [
             "status": status,
             "stage": stage,
-            "detail": isVideoRendering ? videoProgressLabel : (isUploading ? uploadStatus : status),
+            "detail": isVideoRendering ? "영상 렌더링 중" : (isUploading ? uploadStatus : status),
             "jobTitle": projectName,
             "progress": progress,
             "progressLabel": isVideoRendering ? "영상 렌더링 진행률" : (isUploading ? "YouTube 업로드 진행률" : "플레이리스트 제작 진행률"),
-            "elapsed": isVideoRendering ? videoProgressLabel : "",
+            "elapsed": "",
             "isRunning": isRunning,
             "googleConnected": isGoogleConnected,
             "channelName": youtubeChannelName,
@@ -195,6 +211,10 @@ final class Studio: ObservableObject {
             "steps": steps,
             "logs": logLines
         ]
+        let signatureData = (try? JSONSerialization.data(withJSONObject: payload, options: [.sortedKeys])) ?? Data()
+        let signature = signatureData.base64EncodedString()
+        guard force || signature != lastDashboardPayloadSignature else { return }
+
         do {
             var request = URLRequest(url: endpoint)
             request.httpMethod = "POST"
@@ -204,7 +224,13 @@ final class Studio: ObservableObject {
             request.httpBody = try JSONSerialization.data(withJSONObject: payload, options: [.fragmentsAllowed])
             let (_, response) = try await URLSession.shared.data(for: request)
             let code = (response as? HTTPURLResponse)?.statusCode ?? -1
-            dashboardConnectionStatus = (200...299).contains(code) ? "연결됨 · 10초마다 상태 전송" : "전송 실패 · HTTP \(code)"
+            if (200...299).contains(code) {
+                lastDashboardPayloadSignature = signature
+                lastDashboardHeartbeat = Date()
+                dashboardConnectionStatus = "연결됨 · 상태 변경 시 전송 / 5분 생존 확인"
+            } else {
+                dashboardConnectionStatus = "전송 실패 · HTTP \(code)"
+            }
         } catch {
             dashboardConnectionStatus = "전송 오류: \(error.localizedDescription)"
         }
