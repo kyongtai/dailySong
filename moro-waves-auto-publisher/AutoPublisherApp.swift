@@ -110,7 +110,7 @@ final class Studio: ObservableObject {
             self?.refreshVideoProgress()
             self?.refreshUpdateStatus()
             if let self, Date().timeIntervalSince(self.lastDashboardHeartbeat) >= 5 * 60 {
-                await self.sendDashboardHeartbeat()
+                await self.sendDashboardHeartbeat(force: true)
             }
         } }
         objectWillChange
@@ -150,7 +150,7 @@ final class Studio: ObservableObject {
         do {
             try DashboardKeychain.save(dashboardSecret.trimmingCharacters(in: .whitespacesAndNewlines))
             dashboardConnectionStatus = "연결 키 저장 완료 · 상태 전송 대기"
-            Task { await sendDashboardHeartbeat() }
+            Task { await sendDashboardHeartbeat(force: true) }
         } catch {
             dashboardConnectionStatus = "키 저장 실패: \(error.localizedDescription)"
         }
