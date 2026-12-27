@@ -33,5 +33,5 @@ function render(d){
 }
 function esc(v){return String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]))}
 async function poll(){try{const r=await fetch("/api/status",{cache:"no-store"});if(!r.ok)throw Error("HTTP "+r.status);const j=await r.json();render(j.status||j)}catch(e){$("connection").textContent="서버 연결 오류";$("notice").textContent="상태 서버에 연결할 수 없습니다: "+e.message}}
-poll();setInterval(poll,10000);
+poll();setInterval(()=>{if(document.visibilityState==="visible")poll()},30000);
 </script></body></html>
