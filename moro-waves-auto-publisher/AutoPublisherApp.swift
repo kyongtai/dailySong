@@ -1163,7 +1163,7 @@ struct ContentView: View {
                     Text("MORO WAVES").font(.system(size: 25, weight: .bold, design: .rounded))
                     HStack(spacing: 8) {
                         Text("STUDIO").font(.caption).tracking(3).foregroundStyle(.secondary)
-                        Text("v1.1.6").font(.caption2.monospaced()).foregroundStyle(.tertiary)
+                        Text("v1.1.7").font(.caption2.monospaced()).foregroundStyle(.tertiary)
                     }
                 }
                 Spacer()
