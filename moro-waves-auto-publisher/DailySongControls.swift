@@ -170,7 +170,7 @@ struct DailySongControlPanel: View {
                             set: { model.setEnabled($0) }
                         ))
                         Spacer()
-                        Text(model.isRunning ? "생성 작업 실행 중" : "예약 출처: \\(model.scheduleSource)")
+                        Text(model.isRunning ? "생성 작업 실행 중" : "예약 출처: \(model.scheduleSource)")
                             .font(.caption)
                             .foregroundStyle(model.isRunning ? .orange : .secondary)
                     }
@@ -186,7 +186,7 @@ struct DailySongControlPanel: View {
                             .font(.caption)
                             .foregroundStyle(.secondary)
                         HStack(spacing: 6) {
-                            Text("\\(model.dailyCount)곡")
+                            Text("\(model.dailyCount)곡")
                                 .monospacedDigit()
                                 .frame(minWidth: 34, alignment: .trailing)
                             Stepper("예약 곡 수", value: Binding(
@@ -201,7 +201,7 @@ struct DailySongControlPanel: View {
                     HStack {
                         Text("지금 생성")
                         HStack(spacing: 6) {
-                            Text("\\(model.nowCount)곡")
+                            Text("\(model.nowCount)곡")
                                 .monospacedDigit()
                                 .frame(minWidth: 34, alignment: .trailing)
                             Stepper("지금 생성 곡 수", value: Binding(
@@ -224,10 +224,10 @@ struct DailySongControlPanel: View {
                         Button("생성 기록 폴더") { model.openGenerationHistory() }
                             .buttonStyle(.link)
                         Spacer()
-                        Text("최근 실행: \\(model.lastRun)")
-                        Text("출처: \\(model.lastSource) · \\(model.lastTrigger)")
+                        Text("최근 실행: \(model.lastRun)")
+                        Text("출처: \(model.lastSource) · \(model.lastTrigger)")
                         Spacer()
-                        Text("월간 Gemini 요청: \\(model.usage.monthlyRequests ?? 0)")
+                        Text("월간 Gemini 요청: \(model.usage.monthlyRequests ?? 0)")
                     }
                     .font(.caption)
                     .foregroundStyle(.secondary)
@@ -249,7 +249,7 @@ struct DailySongControlPanel: View {
                             .font(.caption)
                             .foregroundStyle(.orange)
                     } else {
-                        Text("예약 \\(model.dailyCount)곡 · 월간 Gemini \\(model.usage.monthlyRequests ?? 0)회")
+                        Text("예약 \(model.dailyCount)곡 · 월간 Gemini \(model.usage.monthlyRequests ?? 0)회")
                             .font(.caption)
                             .foregroundStyle(.secondary)
                     }
