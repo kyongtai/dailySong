@@ -101,6 +101,7 @@ final class Studio: ObservableObject {
     private var videoStartedAt: Date?
     private var estimatedVideoSeconds: Double = 20 * 60
     private var settingsURL: URL { FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("dailySong/AutomationData/settings.json") }
+    private var insufficientAudioRetryURL: URL { FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("dailySong/AutomationData/insufficient-audio-retry-date.txt") }
 
     init() {
         migrateProjectDataFolder()
@@ -295,10 +296,37 @@ final class Studio: ObservableObject {
         }
     }
 
+    private func isInsufficientAudioRetryDue() -> Bool {
+        guard let raw = try? String(contentsOf: insufficientAudioRetryURL, encoding: .utf8),
+              let retryDate = ISO8601DateFormatter().date(from: raw.trimmingCharacters(in: .whitespacesAndNewlines)) else {
+            return false
+        }
+        return Date() >= retryDate
+    }
+
+    private func scheduleInsufficientAudioRetryForTomorrow() throws {
+        try FileManager.default.createDirectory(
+            at: insufficientAudioRetryURL.deletingLastPathComponent(),
+            withIntermediateDirectories: true
+        )
+        guard let tomorrow = Calendar.current.date(byAdding: .day, value: 1, to: Date()) else {
+            throw NSError(domain: "Automation", code: 20, userInfo: [NSLocalizedDescriptionKey: "다음 날 재확인 날짜를 계산하지 못했습니다."])
+        }
+        try ISO8601DateFormatter().string(from: tomorrow).write(
+            to: insufficientAudioRetryURL,
+            atomically: true,
+            encoding: .utf8
+        )
+    }
+
     private func schedulerLoop() async {
         while !Task.isCancelled {
-            if (automation.needsRecovery || automation.isDue) && !automation.isRunning {
-                await runAutomationCycle(trigger: automation.needsRecovery ? "중단 작업 복구" : "정기 실행")
+            let retryDue = isInsufficientAudioRetryDue()
+            if (automation.needsRecovery || automation.isDue || retryDue) && !automation.isRunning {
+                let trigger = automation.needsRecovery
+                    ? "중단 작업 복구"
+                    : (retryDue ? "음원 부족 다음 날 재확인" : "정기 실행")
+                await runAutomationCycle(trigger: trigger)
             }
             try? await Task.sleep(nanoseconds: 60 * 1_000_000_000)
         }
@@ -374,11 +402,24 @@ final class Studio: ObservableObject {
                 automation.record("복구", "기존에 선정한 음원 \(requiredCount)곡을 그대로 이어서 사용합니다.")
             } else {
                 guard candidates.count >= requiredCount else {
-                    automation.record("건너뜀", "미사용 음원이 \(requiredCount)곡 미만입니다. 현재 \(candidates.count)곡이며 다음 주기에 재확인합니다.")
-                    automation.finish(success: true, detail: "음원 부족으로 제작 건너뜀")
-                    status = "미사용 음원이 \(requiredCount)곡 미만이라 이번 실행은 건너뜁니다."
+                    let isScheduledAttempt = trigger == "정기 실행" || trigger == "음원 부족 다음 날 재확인"
+                    if isScheduledAttempt {
+                        do {
+                            try scheduleInsufficientAudioRetryForTomorrow()
+                            automation.record("다음 날 재예약", "미사용 음원이 \(requiredCount)곡보다 적습니다. 현재 \(candidates.count)곡이며 내일 같은 시간에 다시 확인합니다.")
+                        } catch {
+                            automation.record("재예약 실패", "다음 날 재확인 예약을 저장하지 못했습니다: \(error.localizedDescription)")
+                        }
+                    } else {
+                        automation.record("건너뜀", "미사용 음원이 \(requiredCount)곡 미만입니다. 현재 \(candidates.count)곡입니다.")
+                    }
+                    automation.finish(success: true, detail: isScheduledAttempt ? "음원 부족으로 건너뜀 · 다음 날 재확인" : "음원 부족으로 제작 건너뜀")
+                    status = isScheduledAttempt
+                        ? "미사용 음원이 \(requiredCount)곡보다 적어 제작을 건너뛰었습니다. 내일 같은 시간에 다시 확인합니다."
+                        : "미사용 음원이 \(requiredCount)곡 미만이라 이번 실행은 건너뜁니다."
                     return
                 }
+                try? FileManager.default.removeItem(at: insufficientAudioRetryURL)
                 selectedURLs = Array(candidates.shuffled().prefix(requiredCount))
                 try FileManager.default.createDirectory(at: automationData, withIntermediateDirectories: true)
                 try selectedURLs.map { $0.standardizedFileURL.path }.joined(separator: "\n").write(to: selectionCheckpoint, atomically: true, encoding: .utf8)
