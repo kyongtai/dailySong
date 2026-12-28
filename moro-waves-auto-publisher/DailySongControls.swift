@@ -24,6 +24,7 @@ struct DailySongUsage: Decodable {
 final class DailySongControls: ObservableObject {
     @Published var enabled = true
     @Published var schedule = "09:00"
+    @Published var scheduleSource = "DailySong"
     @Published var dailyCount = 1
     @Published var nowCount = 1
     @Published var lastRun = "기록 없음"
@@ -77,6 +78,7 @@ final class DailySongControls: ObservableObject {
            let value = try? JSONDecoder().decode(DailySongControlStatus.self, from: data) {
             enabled = value.enabled
             schedule = value.schedule
+            scheduleSource = value.scheduleSource ?? "DailySong"
             dailyCount = min(5, max(1, value.dailyCount))
             nowCount = min(5, max(1, value.nowCount))
         }
@@ -103,7 +105,7 @@ final class DailySongControls: ObservableObject {
     }
 
     func setDailyCount(_ value: Int) {
-        _ = command(["set-count", String(value)])
+        _ = command(["studio-set-count", String(value)])
         refresh()
         message = "예약 생성 개수를 저장했습니다."
     }
@@ -159,7 +161,7 @@ struct DailySongControlPanel: View {
                         set: { model.setEnabled($0) }
                     ))
                     Spacer()
-                    Text(model.isRunning ? "생성 작업 실행 중" : model.runResult)
+                    Text(model.isRunning ? "생성 작업 실행 중" : "예약 출처: \\(model.scheduleSource)")
                         .font(.caption)
                         .foregroundStyle(model.isRunning ? .orange : .secondary)
                 }
