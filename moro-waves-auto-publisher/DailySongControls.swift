@@ -182,23 +182,31 @@ struct DailySongControlPanel: View {
                     Text("매일")
                         .font(.caption)
                         .foregroundStyle(.secondary)
-                    Picker("예약 곡 수", selection: Binding(
-                        get: { model.dailyCount },
-                        set: { model.setDailyCount($0) }
-                    )) {
-                        ForEach(1...5, id: \.self) { Text("\($0)곡").tag($0) }
+                    HStack(spacing: 6) {
+                        Text("\(model.dailyCount)곡")
+                            .monospacedDigit()
+                            .frame(minWidth: 34, alignment: .trailing)
+                        Stepper("예약 곡 수", value: Binding(
+                            get: { model.dailyCount },
+                            set: { model.setDailyCount($0) }
+                        ), in: 1...5)
+                        .labelsHidden()
+                        .fixedSize()
                     }
-                    .frame(width: 90)
                 }
                 HStack {
                     Text("지금 생성")
-                    Picker("지금 생성 곡 수", selection: Binding(
-                        get: { model.nowCount },
-                        set: { model.setNowCount($0) }
-                    )) {
-                        ForEach(1...5, id: \.self) { Text("\($0)곡").tag($0) }
+                    HStack(spacing: 6) {
+                        Text("\(model.nowCount)곡")
+                            .monospacedDigit()
+                            .frame(minWidth: 34, alignment: .trailing)
+                        Stepper("지금 생성 곡 수", value: Binding(
+                            get: { model.nowCount },
+                            set: { model.setNowCount($0) }
+                        ), in: 1...5)
+                        .labelsHidden()
+                        .fixedSize()
                     }
-                    .frame(width: 90)
                     Spacer()
                     Button {
                         model.runNow()
