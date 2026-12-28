@@ -60,9 +60,10 @@ export default {
         const status = JSON.parse(row.payload);
         const age = Date.now() - new Date(status.updatedAt || row.updated_at).getTime();
         const presence = await env.DB.prepare("SELECT active_until, publisher_seen_at FROM dashboard_presence WHERE id = 1").first();
-        const dashboardActive = !!presence && Number(presence.active_until) > Date.now();
-        const publisherActive = !!presence && Number(presence.publisher_seen_at) > Date.now() - 45 * 1000;
-        status.macOnline = dashboardActive && publisherActive;
+        // Mac presence is independent of whether the web dashboard is open.
+        // The Mac app sends a lightweight authenticated ping every 60 seconds.
+        const publisherActive = !!presence && Number(presence.publisher_seen_at) > Date.now() - 150 * 1000;
+        status.macOnline = publisherActive;
         return json({ status });
       } catch (error) {
         return json({ error: "Status unavailable", detail: String(error?.message || error).slice(0, 200) }, 500);
@@ -92,6 +93,22 @@ export default {
         return json({ active });
       } catch (error) {
         return json({ error: "Presence check failed", detail: String(error?.message || error).slice(0, 200) }, 500);
+      }
+    }
+
+    if (url.pathname === "/ping" && request.method === "POST") {
+      const expected = env.DASHBOARD_AGENT_SECRET;
+      if (!expected || request.headers.get("authorization") !== `Bearer ${expected}`) {
+        return json({ error: "Unauthorized" }, 401);
+      }
+      try {
+        await env.DB.prepare(
+          "INSERT INTO dashboard_presence (id, active_until, publisher_seen_at) VALUES (1, 0, ?) " +
+          "ON CONFLICT(id) DO UPDATE SET publisher_seen_at = excluded.publisher_seen_at"
+        ).bind(Date.now()).run();
+        return json({ ok: true, publisherSeenAt: Date.now() });
+      } catch (error) {
+        return json({ error: "Presence update failed", detail: String(error?.message || error).slice(0, 200) }, 500);
       }
     }
 
