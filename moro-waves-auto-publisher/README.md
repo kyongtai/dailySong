@@ -29,7 +29,7 @@ bash macos/install_moro_waves_auto_publisher.sh
 
 새 앱은 `~/Applications/MORO WAVES STUDIO.app`에 설치됩니다. 기존 앱의 Bundle Identifier `com.moro.waves-auto-publisher`는 유지해 macOS 키체인 접근 권한을 보존합니다.
 
-## 다음 통합 단계
+## 음악 생성 출처 기록\n\n- `logs/generation-history.jsonl`: 실행별 출처, 예약/수동 구분, 시작·종료 시각, 결과\n- `logs/song-origin-history.jsonl`: MP3 파일별 생성 출처와 실행 방식\n- `MORO WAVES STUDIO`에서 예약 설정·수동 실행을 시작하면 해당 실행은 통합앱 출처로 기록됩니다. 기존 DailySong 클라이언트에서 실행하면 DailySong 출처로 기록됩니다.\n\n## 다음 통합 단계
 
 1. 통합 앱에서 DailySong 제어와 실제 생성 상태/사용량 표시 검증
 2. DailySong 단독 클라이언트 및 별도 Publisher 앱의 자동 실행을 중단하고 통합 앱 하나로 전환
