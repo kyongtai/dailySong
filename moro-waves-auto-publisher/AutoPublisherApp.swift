@@ -53,7 +53,7 @@ final class Studio: ObservableObject {
     @Published var logHistory = ""
     @Published var isRendering = false
     @Published var outputURL: URL?
-    @Published var sourceFolder: URL = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("dailySong/Songs")
+    @Published var sourceFolder: URL = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("dailySong/songs")
     @Published var projectFolder: URL = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("dailySong/PlaylistStudioData")
     @Published var ffmpegPath: String = ""
     @Published var projectName = "MORO WAVES Playlist"
@@ -360,7 +360,7 @@ final class Studio: ObservableObject {
                 status = "기존 프로젝트 업로드를 완료했습니다."
                 return
             }
-            let source = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("dailySong/Songs", isDirectory: true)
+            let source = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("dailySong/songs", isDirectory: true)
             try FileManager.default.createDirectory(at: source, withIntermediateDirectories: true)
             let supported = Set(["mp3", "m4a", "wav", "aac", "flac"])
             let projectRoot = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("dailySong/PlaylistStudioData", isDirectory: true)
