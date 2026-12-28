@@ -7,8 +7,8 @@ STATE="$ROOT/logs/client-state.json"
 DISABLED="$HOME/.config/dailysong/disabled"
 SOURCE_FILE="$HOME/.config/dailysong/schedule-source"
 mkdir -p "$HOME/.config/dailysong"
-[[ -f "$SOURCE_FILE" ]] || printf 'DailySong\\n' > "$SOURCE_FILE"
-set_schedule_source() { printf '%s\\n' "$1" > "$SOURCE_FILE"; }
+[[ -f "$SOURCE_FILE" ]] || printf 'DailySong\n' > "$SOURCE_FILE"
+set_schedule_source() { printf '%s\n' "$1" > "$SOURCE_FILE"; }
 enable_schedule() {
   rm -f "$DISABLED"
   launchctl enable "gui/$(id -u)/$LABEL"
