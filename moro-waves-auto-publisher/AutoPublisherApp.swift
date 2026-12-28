@@ -1162,7 +1162,7 @@ struct ContentView: View {
                 VStack(alignment: .leading, spacing: 4) {
                     Text("MORO WAVES").font(.system(size: 25, weight: .bold, design: .rounded))
                     HStack(spacing: 8) {
-                        Text("AUTO PUBLISHER").font(.caption).tracking(3).foregroundStyle(.secondary)
+                        Text("STUDIO").font(.caption).tracking(3).foregroundStyle(.secondary)
                         Text("v1.0.4").font(.caption2.monospaced()).foregroundStyle(.tertiary)
                     }
                 }
@@ -1345,7 +1345,7 @@ struct UpdateProgressView: View {
             HStack(spacing: 10) {
                 if studio.isUpdating { ProgressView().controlSize(.regular) }
                 else { Image(systemName: studio.updateMessage.contains("완료") ? "checkmark.circle.fill" : "exclamationmark.triangle.fill") }
-                Text("MORO WAVES Auto Publisher 업데이트").font(.headline)
+                Text("MORO WAVES STUDIO 업데이트").font(.headline)
                 Spacer()
                 Text(studio.isUpdating ? "진행 중" : "종료")
                     .font(.caption).foregroundStyle(.secondary)
