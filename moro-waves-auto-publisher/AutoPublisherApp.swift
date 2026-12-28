@@ -92,7 +92,6 @@ final class Studio: ObservableObject {
     @Published var youtubeChannelThumbnail = ""
     @Published var dashboardSecret = DashboardKeychain.load() ?? ""
     @Published var dashboardConnectionStatus = "대시보드 연결 설정 필요"
-    private var lastDashboardPresenceCheck = Date.distantPast
     private var dashboardIsActive = false
     private var lastDashboardPayloadSignature = ""
     private var isSendingDashboardHeartbeat = false
@@ -175,7 +174,6 @@ final class Studio: ObservableObject {
     }
 
     private func refreshDashboardPresence() async {
-        lastDashboardPresenceCheck = Date()
         let endpoint = URL(string: "https://moro-waves-dashboard.vercel.app/api/dashboard-active")!
         do {
             var request = URLRequest(url: endpoint)
