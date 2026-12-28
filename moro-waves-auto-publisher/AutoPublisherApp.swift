@@ -126,6 +126,12 @@ final class Studio: ObservableObject {
         Task { await schedulerLoop() }
     }
 
+    func refreshConnections() async {
+        async let google: Void = refreshGoogleConnection()
+        async let dashboard: Void = refreshDashboardPresence()
+        _ = await (google, dashboard)
+    }
+
     func refreshGoogleConnection() async {
         guard !isCheckingGoogleConnection else { return }
         isCheckingGoogleConnection = true
@@ -1226,7 +1232,7 @@ struct ContentView: View {
                     .frame(maxWidth: 150, alignment: .leading)
 
                     Button("새로고침") {
-                        Task { await studio.refreshGoogleConnection() }
+                        Task { await studio.refreshConnections() }
                     }
                     .controlSize(.small)
                     .disabled(studio.isCheckingGoogleConnection || automation.isRunning)
