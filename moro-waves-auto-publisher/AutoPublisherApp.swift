@@ -95,6 +95,7 @@ final class Studio: ObservableObject {
     private var lastDashboardPayloadSignature = ""
     private var isSendingDashboardHeartbeat = false
     private var dashboardChangeTask: Task<Void, Never>?
+    private var dashboardPingTimer: Timer?
     private var dashboardSubscriptions = Set<AnyCancellable>()
     private var updateProcess: Process?
     private var progressTimer: Timer?
@@ -120,6 +121,9 @@ final class Studio: ObservableObject {
             ? "대시보드 연결 키 설정 필요"
             : "서버 연결 확인 중..."
         Task { await sendDashboardHeartbeat(force: true) }
+        dashboardPingTimer = Timer.scheduledTimer(withTimeInterval: 60, repeats: true) { [weak self] _ in
+            Task { @MainActor in await self?.sendDashboardPresencePing() }
+        }
         Task { await refreshGoogleConnection() }
         Task { await schedulerLoop() }
     }
@@ -246,6 +250,25 @@ final class Studio: ObservableObject {
                     ? "연결 끊김 · 연결 키 인증 실패"
                     : "연결 끊김 · HTTP \(code)"
             }
+        } catch {
+            dashboardConnectionStatus = "연결 끊김 · \(error.localizedDescription)"
+        }
+    }
+
+    private func sendDashboardPresencePing() async {
+        let secret = dashboardSecret.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !secret.isEmpty else { dashboardConnectionStatus = "대시보드 연결 키 설정 필요"; return }
+        guard let endpoint = URL(string: "https://moro-waves-dashboard.vercel.app/api/ping") else { return }
+        do {
+            var request = URLRequest(url: endpoint)
+            request.httpMethod = "POST"
+            request.timeoutInterval = 8
+            request.setValue("Bearer \(secret)", forHTTPHeaderField: "Authorization")
+            let (_, response) = try await URLSession.shared.data(for: request)
+            let code = (response as? HTTPURLResponse)?.statusCode ?? -1
+            dashboardConnectionStatus = (200...299).contains(code)
+                ? "연결됨"
+                : (code == 401 || code == 403 ? "연결 끊김 · 연결 키 인증 실패" : "연결 끊김 · HTTP \(code)")
         } catch {
             dashboardConnectionStatus = "연결 끊김 · \(error.localizedDescription)"
         }
