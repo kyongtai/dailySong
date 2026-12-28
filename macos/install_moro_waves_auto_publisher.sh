@@ -8,7 +8,7 @@ PLIST="$HOME/Library/LaunchAgents/com.moro.waves-auto-publisher.plist"
 command -v swiftc >/dev/null || { echo "Xcode Command Line Tools가 필요합니다."; exit 1; }
 mkdir -p "$HOME/Applications" "$HOME/Library/LaunchAgents" "$HOME/dailySong/AutomationData"
 if [[ "${SKIP_BUILD:-0}" != "1" ]]; then
-  echo "Auto Publisher 빌드 중..."
+  echo "MORO WAVES STUDIO 빌드 중..."
   bash "$ROOT/moro-waves-auto-publisher/build.sh"
 fi
 [[ -x "$BUILT/Contents/MacOS/MoroWavesAutoPublisher" ]] || { echo "빌드 결과를 찾을 수 없습니다."; exit 1; }
