@@ -37,7 +37,7 @@ gradient([c(0x020817), c(0x071D3A), c(0x092D4C), c(0x030B1B)], r(0, 0, 1024, 102
 for i in 0..<18 {
     let inset = CGFloat(i * 9)
     let glow = NSBezierPath(roundedRect: r(38 + inset, 38 + inset, 948 - inset * 2, 948 - inset * 2), xRadius: 190 - inset * 0.45, yRadius: 190 - inset * 0.45)
-    c(0x0B9BCB, max(0.008, 0.028 - Double(i) * 0.001)).setStroke()
+    c(0x0B9BCB, CGFloat(max(0.008, 0.028 - Double(i) * 0.001))).setStroke()
     glow.lineWidth = 8; glow.stroke()
 }
 
