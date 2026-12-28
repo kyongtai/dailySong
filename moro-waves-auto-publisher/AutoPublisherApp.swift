@@ -118,17 +118,17 @@ final class Studio: ObservableObject {
         automation.objectWillChange
             .sink { [weak self] _ in self?.scheduleDashboardHeartbeat() }
             .store(in: &dashboardSubscriptions)
-        Task { await refreshDashboardPresence() }
-        dashboardPresenceTimer = Timer.scheduledTimer(withTimeInterval: 15, repeats: true) { [weak self] _ in
-            Task { @MainActor in await self?.refreshDashboardPresence() }
-        }
+        dashboardConnectionStatus = dashboardSecret.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            ? "대시보드 연결 키 설정 필요"
+            : "서버 연결 확인 중..."
+        Task { await sendDashboardHeartbeat(force: true) }
         Task { await refreshGoogleConnection() }
         Task { await schedulerLoop() }
     }
 
     func refreshConnections() async {
         async let google: Void = refreshGoogleConnection()
-        async let dashboard: Void = refreshDashboardPresence()
+        async let dashboard: Void = sendDashboardHeartbeat(force: true)
         _ = await (google, dashboard)
     }
 
@@ -157,8 +157,9 @@ final class Studio: ObservableObject {
     func saveDashboardSecret() {
         do {
             try DashboardKeychain.save(dashboardSecret.trimmingCharacters(in: .whitespacesAndNewlines))
-            dashboardConnectionStatus = "연결 키 저장 완료 · 상태 전송 대기"
-            Task { await refreshDashboardPresence() }
+            dashboardConnectionStatus = "서버 연결 확인 중..."
+            lastDashboardPayloadSignature = ""
+            Task { await sendDashboardHeartbeat(force: true) }
         } catch {
             dashboardConnectionStatus = "키 저장 실패: \(error.localizedDescription)"
         }
@@ -177,37 +178,8 @@ final class Studio: ObservableObject {
         }
     }
 
-    private func refreshDashboardPresence() async {
-        let endpoint = URL(string: "https://moro-waves-dashboard.vercel.app/api/dashboard-active")!
-        do {
-            var request = URLRequest(url: endpoint)
-            request.httpMethod = "GET"
-            request.timeoutInterval = 8
-            let (data, response) = try await URLSession.shared.data(for: request)
-            guard (response as? HTTPURLResponse)?.statusCode == 200,
-                  let value = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return }
-            let active = value["active"] as? Bool ?? false
-            let becameActive = active && !dashboardIsActive
-            dashboardIsActive = active
-            if active {
-                if becameActive { await sendDashboardHeartbeat(force: true) }
-            } else if !dashboardSecret.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                dashboardConnectionStatus = "키 저장됨 · 모바일 대시보드 접속 대기"
-            } else {
-                dashboardConnectionStatus = "대시보드 연결 설정 필요"
-            }
-        } catch {
-            dashboardIsActive = false
-            if !dashboardSecret.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                dashboardConnectionStatus = "키 저장됨 · 대시보드 상태 확인 대기"
-            } else {
-                dashboardConnectionStatus = "대시보드 연결 설정 필요"
-            }
-        }
-    }
-
     private func sendDashboardHeartbeat(force: Bool = false) async {
-        guard dashboardIsActive, !isSendingDashboardHeartbeat else { return }
+        guard !isSendingDashboardHeartbeat else { return }
         isSendingDashboardHeartbeat = true
         defer { isSendingDashboardHeartbeat = false }
         let secret = dashboardSecret.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -270,12 +242,14 @@ final class Studio: ObservableObject {
             let code = (response as? HTTPURLResponse)?.statusCode ?? -1
             if (200...299).contains(code) {
                 lastDashboardPayloadSignature = signature
-                dashboardConnectionStatus = "연결됨 · 대시보드 접속 중에만 상태 전송"
+                dashboardConnectionStatus = "연결됨"
             } else {
-                dashboardConnectionStatus = "전송 실패 · HTTP \(code)"
+                dashboardConnectionStatus = code == 401 || code == 403
+                    ? "연결 끊김 · 연결 키 인증 실패"
+                    : "연결 끊김 · HTTP \(code)"
             }
         } catch {
-            dashboardConnectionStatus = "전송 오류: \(error.localizedDescription)"
+            dashboardConnectionStatus = "연결 끊김 · \(error.localizedDescription)"
         }
     }
 
