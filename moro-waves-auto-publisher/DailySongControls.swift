@@ -158,20 +158,22 @@ final class DailySongControls: ObservableObject {
 
 struct DailySongControlPanel: View {
     @ObservedObject var model: DailySongControls
+    @State private var isExpanded = true
 
     var body: some View {
-        GroupBox("DailySong 음악 생성") {
-            VStack(alignment: .leading, spacing: 10) {
-                HStack {
-                    Toggle("매일 자동 생성", isOn: Binding(
-                        get: { model.enabled },
-                        set: { model.setEnabled($0) }
-                    ))
-                    Spacer()
-                    Text(model.isRunning ? "생성 작업 실행 중" : "예약 출처: \(model.scheduleSource)")
-                        .font(.caption)
-                        .foregroundStyle(model.isRunning ? .orange : .secondary)
-                }
+        GroupBox {
+            DisclosureGroup(isExpanded: $isExpanded) {
+                VStack(alignment: .leading, spacing: 10) {
+                    HStack {
+                        Toggle("매일 자동 생성", isOn: Binding(
+                            get: { model.enabled },
+                            set: { model.setEnabled($0) }
+                        ))
+                        Spacer()
+                        Text(model.isRunning ? "생성 작업 실행 중" : "예약 출처: \(model.scheduleSource)")
+                            .font(.caption)
+                            .foregroundStyle(model.isRunning ? .orange : .secondary)
+                    }
                 HStack {
                     DatePicker("예약 시간", selection: Binding(
                         get: { model.scheduleDate },
@@ -233,7 +235,23 @@ struct DailySongControlPanel: View {
                         .textSelection(.enabled)
                 }
             }
-            .padding(4)
+                    .padding(4)
+                }
+            } label: {
+                HStack {
+                    Text("DailySong 음악 생성")
+                    Spacer()
+                    if model.isRunning {
+                        Text("생성 작업 실행 중")
+                            .font(.caption)
+                            .foregroundStyle(.orange)
+                    } else {
+                        Text("예약 \(model.dailyCount)곡 · 월간 Gemini \(model.usage.monthlyRequests ?? 0)회")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                }
+            }
         }
     }
 }
