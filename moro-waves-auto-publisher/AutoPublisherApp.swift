@@ -93,6 +93,7 @@ final class Studio: ObservableObject {
     @Published var dashboardSecret = DashboardKeychain.load() ?? ""
     @Published var dashboardConnectionStatus = "대시보드 연결 설정 필요"
     private var dashboardIsActive = false
+    private var dashboardPresenceTimer: Timer?
     private var lastDashboardPayloadSignature = ""
     private var isSendingDashboardHeartbeat = false
     private var dashboardChangeTask: Task<Void, Never>?
@@ -118,6 +119,9 @@ final class Studio: ObservableObject {
             .sink { [weak self] _ in self?.scheduleDashboardHeartbeat() }
             .store(in: &dashboardSubscriptions)
         Task { await refreshDashboardPresence() }
+        dashboardPresenceTimer = Timer.scheduledTimer(withTimeInterval: 15, repeats: true) { [weak self] _ in
+            Task { @MainActor in await self?.refreshDashboardPresence() }
+        }
         Task { await refreshGoogleConnection() }
         Task { await schedulerLoop() }
     }
@@ -185,9 +189,20 @@ final class Studio: ObservableObject {
             let active = value["active"] as? Bool ?? false
             let becameActive = active && !dashboardIsActive
             dashboardIsActive = active
-            if becameActive { await sendDashboardHeartbeat(force: true) }
+            if active {
+                if becameActive { await sendDashboardHeartbeat(force: true) }
+            } else if !dashboardSecret.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                dashboardConnectionStatus = "키 저장됨 · 모바일 대시보드 접속 대기"
+            } else {
+                dashboardConnectionStatus = "대시보드 연결 설정 필요"
+            }
         } catch {
             dashboardIsActive = false
+            if !dashboardSecret.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                dashboardConnectionStatus = "키 저장됨 · 대시보드 상태 확인 대기"
+            } else {
+                dashboardConnectionStatus = "대시보드 연결 설정 필요"
+            }
         }
     }
 
