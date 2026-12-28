@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-APP="$HOME/Applications/MORO WAVES Auto Publisher.app"
-BUILT="$ROOT/moro-waves-auto-publisher/build/MORO WAVES Auto Publisher.app"
+APP="$HOME/Applications/MORO WAVES STUDIO.app"
+BUILT="$ROOT/moro-waves-auto-publisher/build/MORO WAVES STUDIO.app"
 PLIST="$HOME/Library/LaunchAgents/com.moro.waves-auto-publisher.plist"
 [[ "$(uname -s)" == "Darwin" ]] || { echo "macOS 전용입니다."; exit 1; }
 command -v swiftc >/dev/null || { echo "Xcode Command Line Tools가 필요합니다."; exit 1; }
