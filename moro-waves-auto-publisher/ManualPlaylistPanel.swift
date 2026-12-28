@@ -153,7 +153,7 @@ private struct ManualTrackRow: View {
 
             Text(verbatim: analysisLabel)
                 .font(.caption2)
-                .foregroundStyle(track.analysis == nil ? .secondary : .green)
+                .foregroundStyle(track.analysis == nil ? Color.secondary : Color.green)
         }
     }
 }
