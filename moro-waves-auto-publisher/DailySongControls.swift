@@ -7,6 +7,7 @@ struct DailySongControlStatus: Decodable {
     var schedule: String
     var dailyCount: Int
     var nowCount: Int
+    var scheduleSource: String? = nil
 }
 
 struct DailySongUsage: Decodable {
@@ -26,6 +27,8 @@ final class DailySongControls: ObservableObject {
     @Published var dailyCount = 1
     @Published var nowCount = 1
     @Published var lastRun = "기록 없음"
+    @Published var lastSource = "기록 없음"
+    @Published var lastTrigger = "기록 없음"
     @Published var runResult = "기록 없음"
     @Published var usage = DailySongUsage()
     @Published var message = ""
@@ -82,6 +85,8 @@ final class DailySongControls: ObservableObject {
            let state = try? JSONSerialization.jsonObject(with: data) as? [String: String] {
             lastRun = state["last_started"] ?? "기록 없음"
             runResult = state["last_result"] ?? "기록 없음"
+            lastSource = state["last_source"] ?? "기록 없음"
+            lastTrigger = state["last_trigger"] ?? "기록 없음"
         }
         let lock = root.appendingPathComponent(".daily-song.lock")
         isRunning = FileManager.default.fileExists(atPath: lock.path)
@@ -92,7 +97,7 @@ final class DailySongControls: ObservableObject {
     }
 
     func setEnabled(_ value: Bool) {
-        _ = command([value ? "enable" : "disable"])
+        _ = command([value ? "studio-enable" : "studio-disable"])
         refresh()
         message = value ? "매일 음악 생성 예약을 켰습니다." : "매일 음악 생성 예약을 껐습니다."
     }
@@ -110,7 +115,7 @@ final class DailySongControls: ObservableObject {
     }
 
     func setSchedule(_ value: String) {
-        _ = command(["set-time", value])
+        _ = command(["studio-set-time", value])
         refresh()
         message = "음악 생성 시간을 저장했습니다."
     }
@@ -121,7 +126,7 @@ final class DailySongControls: ObservableObject {
             message = "이미 음악 생성 작업이 실행 중입니다."
             return
         }
-        _ = command(["run"])
+        _ = command(["studio-run"])
         message = "음악 생성 작업을 시작했습니다."
         refresh()
     }
