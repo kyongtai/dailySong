@@ -31,20 +31,8 @@ struct ManualPlaylistPanel: View {
                     if !studio.tracks.isEmpty {
                         ScrollView {
                             VStack(alignment: .leading, spacing: 5) {
-                                ForEach(Array(studio.tracks.enumerated()), id: \.element.id) { index, track in
-                                    HStack(spacing: 8) {
-                                        Text(String(format: "%02d", index + 1))
-                                            .font(.caption.monospaced())
-                                            .foregroundStyle(.secondary)
-                                        let trackFileName: String = track.url.deletingPathExtension().lastPathComponent
-                                        Text(trackFileName)
-                                            .font(.caption)
-                                            .lineLimit(1)
-                                        Spacer()
-                                        Text(track.analysis == nil ? "분석 대기" : "분석 완료")
-                                            .font(.caption2)
-                                            .foregroundStyle(track.analysis == nil ? .secondary : .green)
-                                    }
+                                ForEach(Array(studio.tracks.enumerated()), id: \.element.id) { item in
+                                    ManualTrackRow(index: item.offset + 1, track: item.element)
                                 }
                             }
                             .frame(maxWidth: .infinity, alignment: .leading)
@@ -127,6 +115,38 @@ struct ManualPlaylistPanel: View {
         } label: {
             Text("Playlist Studio")
                 .font(.headline)
+        }
+    }
+}
+
+
+private struct ManualTrackRow: View {
+    let index: Int
+    let track: Track
+
+    private var fileName: String {
+        track.url.deletingPathExtension().lastPathComponent
+    }
+
+    private var analysisLabel: String {
+        track.analysis == nil ? "분석 대기" : "분석 완료"
+    }
+
+    var body: some View {
+        HStack(spacing: 8) {
+            Text(String(format: "%02d", index))
+                .font(.caption.monospaced())
+                .foregroundStyle(.secondary)
+
+            Text(fileName)
+                .font(.caption)
+                .lineLimit(1)
+
+            Spacer()
+
+            Text(analysisLabel)
+                .font(.caption2)
+                .foregroundStyle(track.analysis == nil ? .secondary : .green)
         }
     }
 }
