@@ -125,7 +125,14 @@ private struct ManualTrackRow: View {
     let track: Track
 
     private var fileName: String {
-        track.url.deletingPathExtension().lastPathComponent
+        let url: URL = track.url
+        let name: String = url.lastPathComponent
+        let result: String = (name as NSString).deletingPathExtension
+        return result
+    }
+
+    private var displayIndex: String {
+        String(format: "%02d", index)
     }
 
     private var analysisLabel: String {
@@ -134,17 +141,17 @@ private struct ManualTrackRow: View {
 
     var body: some View {
         HStack(spacing: 8) {
-            Text(String(format: "%02d", index))
+            Text(verbatim: displayIndex)
                 .font(.caption.monospaced())
                 .foregroundStyle(.secondary)
 
-            Text(fileName)
+            Text(verbatim: fileName)
                 .font(.caption)
                 .lineLimit(1)
 
             Spacer()
 
-            Text(analysisLabel)
+            Text(verbatim: analysisLabel)
                 .font(.caption2)
                 .foregroundStyle(track.analysis == nil ? .secondary : .green)
         }
