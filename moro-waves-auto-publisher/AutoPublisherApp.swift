@@ -92,8 +92,6 @@ final class Studio: ObservableObject {
     @Published var youtubeChannelThumbnail = ""
     @Published var dashboardSecret = DashboardKeychain.load() ?? ""
     @Published var dashboardConnectionStatus = "대시보드 연결 설정 필요"
-    private var dashboardIsActive = false
-    private var dashboardPresenceTimer: Timer?
     private var lastDashboardPayloadSignature = ""
     private var isSendingDashboardHeartbeat = false
     private var dashboardChangeTask: Task<Void, Never>?
