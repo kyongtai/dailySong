@@ -74,6 +74,11 @@ case "$ACTION" in
     [[ "${2:-}" =~ ^[1-5]$ ]] || { echo "생성 개수는 1~5 사이 정수" >&2; exit 2; }
     printf '%s\n' "$2" > "$HOME/.config/dailysong/daily-count"
     ;;
+  studio-set-count)
+    [[ "${2:-}" =~ ^[1-5]$ ]] || { echo "생성 개수는 1~5 사이 정수" >&2; exit 2; }
+    set_schedule_source "MORO WAVES STUDIO"
+    printf '%s\n' "$2" > "$HOME/.config/dailysong/daily-count"
+    ;;
   set-now-count)
     [[ "${2:-}" =~ ^[1-5]$ ]] || { echo "생성 개수는 1~5 사이 정수" >&2; exit 2; }
     printf '%s\n' "$2" > "$HOME/.config/dailysong/now-count"
@@ -89,6 +94,6 @@ case "$ACTION" in
     nohup env DAILYSONG_RUN_COUNT="$NOW_COUNT" DAILYSONG_RUN_SOURCE="$SOURCE" DAILYSONG_RUN_TRIGGER="수동" /bin/bash "$ROOT/macos/run_daily.sh" --force >> "$ROOT/logs/manual-run.log" 2>&1 </dev/null &
     ;;
   *)
-    echo "Usage: $0 {status|enable|disable|studio-enable|studio-disable|set-time HH:MM|studio-set-time HH:MM|set-count 1-5|set-now-count 1-5|run|studio-run}" >&2; exit 2
+    echo "Usage: $0 {status|enable|disable|studio-enable|studio-disable|set-time HH:MM|studio-set-time HH:MM|set-count 1-5|studio-set-count 1-5|set-now-count 1-5|run|studio-run}" >&2; exit 2
     ;;
 esac
