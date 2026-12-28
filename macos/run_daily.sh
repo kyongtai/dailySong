@@ -111,16 +111,22 @@ else
   DAILY_COUNT="$(cat "$DAILY_COUNT_FILE" 2>/dev/null || echo 5)"
 fi
 if ! [[ "$DAILY_COUNT" =~ ^[1-5]$ ]]; then DAILY_COUNT=5; fi
+TODAY="$(date +%F)"
+ORIGIN_LOG="$LOG_DIR/song-origin-history.jsonl"
 for ((SONG_INDEX=1; SONG_INDEX<=DAILY_COUNT; SONG_INDEX++)); do
   echo "$(date) Generating song $SONG_INDEX/$DAILY_COUNT"
   "$ROOT/.venv/bin/python" daily_song.py --force
+  NEWEST_FILE="$(find "$ROOT/songs" -maxdepth 1 -type f -name "${TODAY}_*.mp3" -print0 | xargs -0 ls -t 2>/dev/null | head -n 1 || true)"
+  if [[ -n "$NEWEST_FILE" ]]; then
+    printf '{"run_id":"%s","generated_at":"%s","source":"%s","trigger":"%s","file":"%s"}\\n' \
+      "$RUN_ID" "$(TZ=Asia/Seoul date '+%Y-%m-%d %H:%M:%S')" "$RUN_SOURCE" "$RUN_TRIGGER" "$(basename "$NEWEST_FILE")" >> "$ORIGIN_LOG"
+  fi
   if (( SONG_INDEX < DAILY_COUNT )); then
     echo "$(date) Waiting 10 minutes before next song..."
     sleep 600
   fi
 done
 
-TODAY="$(date +%F)"
 shopt -s nullglob
 FILES=("$ROOT"/songs/"$TODAY"_*.mp3)
 if [[ "${#FILES[@]}" -eq 0 ]]; then
