@@ -200,6 +200,7 @@ struct DailySongControlPanel: View {
                 }
                 HStack(spacing: 12) {
                     Text("최근 실행: \(model.lastRun)")
+                    Text("출처: \(model.lastSource) · \(model.lastTrigger)")
                     Spacer()
                     Text("월간 Gemini 요청: \(model.usage.monthlyRequests ?? 0)")
                 }
