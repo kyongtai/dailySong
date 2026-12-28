@@ -20,9 +20,20 @@ fi
 
 SERVER_STARTED=0
 RUN_RESULT="실행 중"
+RUN_SOURCE="${DAILYSONG_RUN_SOURCE:-}"
+if [[ -z "$RUN_SOURCE" ]]; then
+  RUN_SOURCE="$(cat "$HOME/.config/dailysong/schedule-source" 2>/dev/null || echo "DailySong")"
+fi
+RUN_TRIGGER="${DAILYSONG_RUN_TRIGGER:-예약}"
+RUN_ID="$(TZ=Asia/Seoul date '+%Y%m%d-%H%M%S')"
 cleanup() {
+  if [[ -n "${STARTED_AT:-}" ]]; then
+    FINISHED_AT="$(TZ=Asia/Seoul date '+%Y-%m-%d %H:%M:%S')"
+    printf '{"run_id":"%s","started_at":"%s","finished_at":"%s","source":"%s","trigger":"%s","result":"%s"}\n' \
+      "$RUN_ID" "$STARTED_AT" "$FINISHED_AT" "$RUN_SOURCE" "$RUN_TRIGGER" "$RUN_RESULT" >> "$LOG_DIR/generation-history.jsonl"
+  fi
   if [[ "$RUN_RESULT" != "완료" && -n "${STARTED_AT:-}" ]]; then
-    printf '{"last_started":"%s","last_result":"실패 또는 중단"}\n' "$STARTED_AT" > "$ROOT/logs/client-state.json"
+    printf '{"last_started":"%s","last_result":"실패 또는 중단","last_source":"%s","last_trigger":"%s"}\n' "$STARTED_AT" "$RUN_SOURCE" "$RUN_TRIGGER" > "$ROOT/logs/client-state.json"
   fi
   if [[ "$SERVER_STARTED" == "1" && -f "$ROOT/.acestep-api.pid" ]]; then
     PID="$(cat "$ROOT/.acestep-api.pid")"
@@ -34,7 +45,8 @@ cleanup() {
 trap cleanup EXIT
 
 STARTED_AT="$(TZ=Asia/Seoul date '+%Y-%m-%d %H:%M:%S')"
-printf '{"last_started":"%s","last_result":"실행 중"}\n' "$STARTED_AT" > "$ROOT/logs/client-state.json"
+printf '{"last_started":"%s","last_result":"실행 중","last_source":"%s","last_trigger":"%s"}\n' "$STARTED_AT" "$RUN_SOURCE" "$RUN_TRIGGER" > "$ROOT/logs/client-state.json"
+echo "생성 출처: $RUN_SOURCE / 실행 방식: $RUN_TRIGGER / 실행 ID: $RUN_ID"
 if [[ -x "$ROOT/macos/show-popup.sh" ]]; then
   "$ROOT/macos/show-popup.sh" "$(TZ=Asia/Seoul date '+%Y-%m-%d')" >/dev/null 2>&1 &
 fi
@@ -145,4 +157,4 @@ fi
 
 echo "$(date) Daily song completed and published: $TAG"
 RUN_RESULT="완료"
-printf '{"last_started":"%s","last_result":"완료"}\n' "$STARTED_AT" > "$ROOT/logs/client-state.json"
+printf '{"last_started":"%s","last_result":"완료","last_source":"%s","last_trigger":"%s"}\n' "$STARTED_AT" "$RUN_SOURCE" "$RUN_TRIGGER" > "$ROOT/logs/client-state.json"
