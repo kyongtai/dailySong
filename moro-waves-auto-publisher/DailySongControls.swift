@@ -147,6 +147,12 @@ final class DailySongControls: ObservableObject {
         formatter.dateFormat = "HH:mm"
         setSchedule(formatter.string(from: date))
     }
+
+    func openGenerationHistory() {
+        let logs = root.appendingPathComponent("logs")
+        try? FileManager.default.createDirectory(at: logs, withIntermediateDirectories: true)
+        NSWorkspace.shared.open(logs)
+    }
 }
 
 struct DailySongControlPanel: View {
@@ -161,7 +167,7 @@ struct DailySongControlPanel: View {
                         set: { model.setEnabled($0) }
                     ))
                     Spacer()
-                    Text(model.isRunning ? "생성 작업 실행 중" : "예약 출처: \\(model.scheduleSource)")
+                    Text(model.isRunning ? "생성 작업 실행 중" : "예약 출처: \(model.scheduleSource)")
                         .font(.caption)
                         .foregroundStyle(model.isRunning ? .orange : .secondary)
                 }
@@ -201,6 +207,9 @@ struct DailySongControlPanel: View {
                     .disabled(model.isRunning)
                 }
                 HStack(spacing: 12) {
+                    Button("생성 기록 폴더") { model.openGenerationHistory() }
+                        .buttonStyle(.link)
+                    Spacer()
                     Text("최근 실행: \(model.lastRun)")
                     Text("출처: \(model.lastSource) · \(model.lastTrigger)")
                     Spacer()
