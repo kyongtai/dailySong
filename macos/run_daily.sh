@@ -42,6 +42,7 @@ fi
 export PATH="$HOME/.local/bin:$HOME/.cargo/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin"
 export TZ=Asia/Seoul
 export SONG_PLACE="${SONG_PLACE:-부산}"
+export SONG_OUT_DIR="$ROOT/songs"
 export ACESTEP_URL=http://127.0.0.1:8001
 export ACESTEP_MODEL=acestep-v15-turbo
 export ACESTEP_LM_BACKEND=mlx
