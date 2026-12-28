@@ -170,73 +170,76 @@ struct DailySongControlPanel: View {
                             set: { model.setEnabled($0) }
                         ))
                         Spacer()
-                        Text(model.isRunning ? "생성 작업 실행 중" : "예약 출처: \(model.scheduleSource)")
+                        Text(model.isRunning ? "생성 작업 실행 중" : "예약 출처: \\(model.scheduleSource)")
                             .font(.caption)
                             .foregroundStyle(model.isRunning ? .orange : .secondary)
                     }
-                HStack {
-                    DatePicker("예약 시간", selection: Binding(
-                        get: { model.scheduleDate },
-                        set: { model.updateScheduleDate($0) }
-                    ), displayedComponents: .hourAndMinute)
-                    .labelsHidden()
-                    Spacer()
-                    Text("매일")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                    HStack(spacing: 6) {
-                        Text("\(model.dailyCount)곡")
-                            .monospacedDigit()
-                            .frame(minWidth: 34, alignment: .trailing)
-                        Stepper("예약 곡 수", value: Binding(
-                            get: { model.dailyCount },
-                            set: { model.setDailyCount($0) }
-                        ), in: 1...5)
+
+                    HStack {
+                        DatePicker("예약 시간", selection: Binding(
+                            get: { model.scheduleDate },
+                            set: { model.updateScheduleDate($0) }
+                        ), displayedComponents: .hourAndMinute)
                         .labelsHidden()
-                        .fixedSize()
+                        Spacer()
+                        Text("매일")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                        HStack(spacing: 6) {
+                            Text("\\(model.dailyCount)곡")
+                                .monospacedDigit()
+                                .frame(minWidth: 34, alignment: .trailing)
+                            Stepper("예약 곡 수", value: Binding(
+                                get: { model.dailyCount },
+                                set: { model.setDailyCount($0) }
+                            ), in: 1...5)
+                            .labelsHidden()
+                            .fixedSize()
+                        }
+                    }
+
+                    HStack {
+                        Text("지금 생성")
+                        HStack(spacing: 6) {
+                            Text("\\(model.nowCount)곡")
+                                .monospacedDigit()
+                                .frame(minWidth: 34, alignment: .trailing)
+                            Stepper("지금 생성 곡 수", value: Binding(
+                                get: { model.nowCount },
+                                set: { model.setNowCount($0) }
+                            ), in: 1...5)
+                            .labelsHidden()
+                            .fixedSize()
+                        }
+                        Spacer()
+                        Button {
+                            model.runNow()
+                        } label: {
+                            Label(model.isRunning ? "생성 중" : "지금 생성", systemImage: "music.note")
+                        }
+                        .disabled(model.isRunning)
+                    }
+
+                    HStack(spacing: 12) {
+                        Button("생성 기록 폴더") { model.openGenerationHistory() }
+                            .buttonStyle(.link)
+                        Spacer()
+                        Text("최근 실행: \\(model.lastRun)")
+                        Text("출처: \\(model.lastSource) · \\(model.lastTrigger)")
+                        Spacer()
+                        Text("월간 Gemini 요청: \\(model.usage.monthlyRequests ?? 0)")
+                    }
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+
+                    if !model.message.isEmpty {
+                        Text(model.message)
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                            .textSelection(.enabled)
                     }
                 }
-                HStack {
-                    Text("지금 생성")
-                    HStack(spacing: 6) {
-                        Text("\(model.nowCount)곡")
-                            .monospacedDigit()
-                            .frame(minWidth: 34, alignment: .trailing)
-                        Stepper("지금 생성 곡 수", value: Binding(
-                            get: { model.nowCount },
-                            set: { model.setNowCount($0) }
-                        ), in: 1...5)
-                        .labelsHidden()
-                        .fixedSize()
-                    }
-                    Spacer()
-                    Button {
-                        model.runNow()
-                    } label: {
-                        Label(model.isRunning ? "생성 중" : "지금 생성", systemImage: "music.note")
-                    }
-                    .disabled(model.isRunning)
-                }
-                HStack(spacing: 12) {
-                    Button("생성 기록 폴더") { model.openGenerationHistory() }
-                        .buttonStyle(.link)
-                    Spacer()
-                    Text("최근 실행: \(model.lastRun)")
-                    Text("출처: \(model.lastSource) · \(model.lastTrigger)")
-                    Spacer()
-                    Text("월간 Gemini 요청: \(model.usage.monthlyRequests ?? 0)")
-                }
-                .font(.caption)
-                .foregroundStyle(.secondary)
-                if !model.message.isEmpty {
-                    Text(model.message)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                        .textSelection(.enabled)
-                }
-            }
-                    .padding(4)
-                }
+                .padding(4)
             } label: {
                 HStack {
                     Text("DailySong 음악 생성")
@@ -246,7 +249,7 @@ struct DailySongControlPanel: View {
                             .font(.caption)
                             .foregroundStyle(.orange)
                     } else {
-                        Text("예약 \(model.dailyCount)곡 · 월간 Gemini \(model.usage.monthlyRequests ?? 0)회")
+                        Text("예약 \\(model.dailyCount)곡 · 월간 Gemini \\(model.usage.monthlyRequests ?? 0)회")
                             .font(.caption)
                             .foregroundStyle(.secondary)
                     }
