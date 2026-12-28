@@ -36,7 +36,8 @@ struct ManualPlaylistPanel: View {
                                         Text(String(format: "%02d", index + 1))
                                             .font(.caption.monospaced())
                                             .foregroundStyle(.secondary)
-                                        Text(track.url.deletingPathExtension().lastPathComponent)
+                                        let trackFileName: String = track.url.deletingPathExtension().lastPathComponent
+                                        Text(trackFileName)
                                             .font(.caption)
                                             .lineLimit(1)
                                         Spacer()
