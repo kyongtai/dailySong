@@ -1144,6 +1144,7 @@ struct StatusProgressBar: View {
 }
 
 struct ContentView: View {
+    @StateObject private var dailySong = DailySongControls()
     @Environment(\.openWindow) private var openWindow
     @Environment(\.dismiss) private var dismiss
     @StateObject private var studio: Studio
@@ -1172,6 +1173,8 @@ struct ContentView: View {
                     if studio.isUpdating { dismiss() }
                 }.disabled(automation.isRunning || automation.needsRecovery || studio.isUpdating)
             }
+
+            DailySongControlPanel(model: dailySong)
 
             GroupBox("Google 연결 및 업로드 채널") {
                 HStack(alignment: .center, spacing: 10) {
