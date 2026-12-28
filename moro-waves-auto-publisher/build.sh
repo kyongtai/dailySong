@@ -2,12 +2,12 @@
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")" && pwd)"
 OUT="$ROOT/build"
-APP="$OUT/MORO WAVES Auto Publisher.app"
+APP="$OUT/MORO WAVES STUDIO.app"
 EXECUTABLE="MoroWavesAutoPublisher"
 PRESERVED_HELPER=""
-if [[ -x "$HOME/Applications/MORO WAVES Auto Publisher.app/Contents/Helpers/MoroWavesKeychainBridge" ]]; then
+if [[ -x "$HOME/Applications/MORO WAVES STUDIO.app/Contents/Helpers/MoroWavesKeychainBridge" ]]; then
   PRESERVED_HELPER="$(/usr/bin/mktemp)"
-  /bin/cp "$HOME/Applications/MORO WAVES Auto Publisher.app/Contents/Helpers/MoroWavesKeychainBridge" "$PRESERVED_HELPER"
+  /bin/cp "$HOME/Applications/MORO WAVES STUDIO.app/Contents/Helpers/MoroWavesKeychainBridge" "$PRESERVED_HELPER"
 fi
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources" "$APP/Contents/Helpers"
