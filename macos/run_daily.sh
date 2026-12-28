@@ -27,6 +27,7 @@ fi
 RUN_TRIGGER="${DAILYSONG_RUN_TRIGGER:-예약}"
 RUN_ID="$(TZ=Asia/Seoul date '+%Y%m%d-%H%M%S')"
 cleanup() {
+  if [[ "$RUN_RESULT" != "완료" ]]; then RUN_RESULT="실패 또는 중단"; fi
   if [[ -n "${STARTED_AT:-}" ]]; then
     FINISHED_AT="$(TZ=Asia/Seoul date '+%Y-%m-%d %H:%M:%S')"
     printf '{"run_id":"%s","started_at":"%s","finished_at":"%s","source":"%s","trigger":"%s","result":"%s"}\n' \
