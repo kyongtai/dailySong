@@ -130,7 +130,7 @@ for ((SONG_INDEX=1; SONG_INDEX<=DAILY_COUNT; SONG_INDEX++)); do
   "$ROOT/.venv/bin/python" daily_song.py --force
   NEWEST_FILE="$(find "$ROOT/songs" -maxdepth 1 -type f -name "${TODAY}_*.mp3" -print0 | xargs -0 ls -t 2>/dev/null | head -n 1 || true)"
   if [[ -n "$NEWEST_FILE" ]]; then
-    printf '{"run_id":"%s","generated_at":"%s","source":"%s","trigger":"%s","file":"%s"}\\n' \
+    printf '{"run_id":"%s","generated_at":"%s","source":"%s","trigger":"%s","file":"%s"}\n' \
       "$RUN_ID" "$(TZ=Asia/Seoul date '+%Y-%m-%d %H:%M:%S')" "$RUN_SOURCE" "$RUN_TRIGGER" "$(basename "$NEWEST_FILE")" >> "$ORIGIN_LOG"
   fi
   if (( SONG_INDEX < DAILY_COUNT )); then
