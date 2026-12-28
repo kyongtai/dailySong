@@ -121,6 +121,7 @@ final class Studio: ObservableObject {
             ? "대시보드 연결 키 설정 필요"
             : "서버 연결 확인 중..."
         Task { await sendDashboardHeartbeat(force: true) }
+        Task { await sendDashboardPresencePing() }
         dashboardPingTimer = Timer.scheduledTimer(withTimeInterval: 60, repeats: true) { [weak self] _ in
             Task { @MainActor in await self?.sendDashboardPresencePing() }
         }
