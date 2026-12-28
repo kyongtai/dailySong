@@ -1,16 +1,25 @@
-# MORO WAVES Auto Publisher
+# MORO WAVES STUDIO
 
-독립 실행형 macOS 앱입니다.
+DailySong 음악 생성, 플레이리스트 제작, YouTube 자동 배포를 하나의 macOS 앱에서 제어하는 통합 스튜디오입니다.
 
-- DailySong의 `~/dailySong/songs`에서 사용하지 않은 음원 10곡을 무작위 선택합니다.
-- 10곡이 모이지 않으면 해당 회차는 건너뜁니다.
-- 3일 주기로 플레이리스트 영상을 제작하고 YouTube에 공개 업로드합니다.
-- 렌더링 성공 후 사용한 원본 음원은 프로젝트의 UsedAudio로 이동합니다.
-- 업로드 실패 시 대기 상태를 보존해 다음 실행에서 재시도합니다.
-- YouTube 인증은 기존 MORO WAVES YouTube Publisher의 macOS 키체인 항목을 재사용합니다.
-- Gemini API 키는 기존 Playlist Studio의 키체인 항목을 재사용합니다.
+## 통합 기능
 
-## 설치
+- DailySong: Apple Silicon의 ACE-Step MLX 엔진으로 음악 생성, 매일 예약 및 수동 생성 제어
+- 음악 파일 기준 경로: `~/dailySong/songs/`
+- Playlist Studio: 트랙별 AI 분석, 글로벌 YouTube 제목·설명·해시태그 생성, 한국어 검수 번역
+- 이미지: Cloudflare FLUX.1 schnell 우선 사용, 실패 시 기존 Gemini 이미지 경로 사용
+- 영상: FFmpeg 1080p 렌더링과 오디오 사운드 스펙트럼 포함
+- YouTube: Google 채널 확인, 3일 주기 자동 업로드, 미완료 업로드 복구
+- 운영: 기존 모바일 대시보드, 작업 로그, 업데이트 기능 유지
+
+## 보존 정책
+
+- 기존 Gemini 및 YouTube OAuth 키체인 서비스/항목을 그대로 사용합니다.
+- 기존 `~/dailySong/AutomationData`, `PlaylistStudioData`, `YouTubePublisherData`, 로그 및 음원은 삭제하거나 초기화하지 않습니다.
+- 기존 MORO WAVES Auto Publisher 앱의 Keychain Bridge를 새 앱 빌드에 재사용합니다.
+- 기존 단독 앱은 통합 앱 설치와 기능 검증이 끝날 때까지 제거하지 않습니다.
+
+## 설치 및 업데이트
 
 저장소 루트에서 실행:
 
@@ -18,6 +27,11 @@
 bash macos/install_moro_waves_auto_publisher.sh
 ```
 
-앱은 `~/Applications/MORO WAVES Auto Publisher.app`에 설치됩니다. LaunchAgent를 등록해 로그인 시 자동 실행합니다.
+새 앱은 `~/Applications/MORO WAVES STUDIO.app`에 설치됩니다. 기존 앱의 Bundle Identifier `com.moro.waves-auto-publisher`는 유지해 macOS 키체인 접근 권한을 보존합니다.
 
-Playlist Studio의 빌드와 설치 스크립트는 자동화 기능을 넣기 전 상태로 유지됩니다.
+## 다음 통합 단계
+
+1. 통합 앱에서 DailySong 제어와 실제 생성 상태/사용량 표시 검증
+2. DailySong 단독 클라이언트 및 별도 Publisher 앱의 자동 실행을 중단하고 통합 앱 하나로 전환
+3. YouTube Analytics 수집과 곡별 성과 데이터 저장
+4. 성과 기반 AI 음악 전략 에이전트 연결 (추천 → 사용자 승인 → 자동 적용 단계)
