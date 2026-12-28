@@ -40,6 +40,7 @@ final class DailySongControls: ObservableObject {
     private var controlScript: URL { root.appendingPathComponent("macos/client-control.sh") }
 
     init() {
+        _ = command(["studio-claim-schedule"])
         refresh()
         timer = Timer.scheduledTimer(withTimeInterval: 5, repeats: true) { [weak self] _ in
             Task { @MainActor in self?.refresh() }
