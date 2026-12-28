@@ -1175,6 +1175,7 @@ struct ContentView: View {
             }
 
             DailySongControlPanel(model: dailySong)
+            ManualPlaylistPanel(studio: studio)
 
             GroupBox("Google 연결 및 업로드 채널") {
                 HStack(alignment: .center, spacing: 10) {
