@@ -1174,9 +1174,6 @@ struct ContentView: View {
                 }.disabled(automation.isRunning || automation.needsRecovery || studio.isUpdating)
             }
 
-            DailySongControlPanel(model: dailySong)
-            ManualPlaylistPanel(studio: studio)
-
             GroupBox("Google 연결 및 업로드 채널") {
                 HStack(alignment: .center, spacing: 10) {
                     if !studio.youtubeChannelThumbnail.isEmpty, let url = URL(string: studio.youtubeChannelThumbnail) {
@@ -1250,6 +1247,9 @@ struct ContentView: View {
                     }
                 }
             }
+
+            DailySongControlPanel(model: dailySong)
+            ManualPlaylistPanel(studio: studio)
 
             GroupBox("자동 플레이리스트") {
                 VStack(alignment: .leading, spacing: 12) {
