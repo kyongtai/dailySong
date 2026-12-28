@@ -43,7 +43,8 @@ case "$ACTION" in
     now_count="$(cat "$HOME/.config/dailysong/now-count" 2>/dev/null || echo 1)"
     [[ "$daily_count" =~ ^[1-5]$ ]] || daily_count=5
     [[ "$now_count" =~ ^[1-5]$ ]] || now_count=1
-    printf '{"enabled":%s,"schedule":"%02d:%02d","dailyCount":%s,"nowCount":%s}\n' "$enabled" "$hour" "$minute" "$daily_count" "$now_count"
+    source="$(cat "$SOURCE_FILE" 2>/dev/null || echo "DailySong")"
+    printf '{"enabled":%s,"schedule":"%02d:%02d","dailyCount":%s,"nowCount":%s,"scheduleSource":"%s"}\n' "$enabled" "$hour" "$minute" "$daily_count" "$now_count" "$source"
     ;;
   enable)
     set_schedule_source "DailySong"
