@@ -34,8 +34,8 @@ The updater pulls the latest `main` branch, rebuilds the MORO WAVES app locally,
 
 ## Defaults
 
-- Audio source: `~/Documents/dailySong/songs/`
-- Projects/output: `~/Documents/moro-waves/projects/`
+- Audio source: `~/dailySong/songs/`
+- Projects/output: `~/dailySong/PlaylistStudioData/`
 - Video: MP4, 1920x1080, 30 fps, H.264 + AAC
 
 Audio originals are read only. Selected tracks are copied into each project before rendering. Output and project files are saved under the MORO WAVES projects folder.
