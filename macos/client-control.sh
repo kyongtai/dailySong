@@ -72,6 +72,7 @@ case "$ACTION" in
     ;;
   set-count)
     [[ "${2:-}" =~ ^[1-5]$ ]] || { echo "생성 개수는 1~5 사이 정수" >&2; exit 2; }
+    set_schedule_source "DailySong"
     printf '%s\n' "$2" > "$HOME/.config/dailysong/daily-count"
     ;;
   studio-set-count)
