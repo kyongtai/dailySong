@@ -2,7 +2,7 @@
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-APP="$HOME/Applications/MORO WAVES Auto Publisher.app"
+APP="$HOME/Applications/MORO WAVES STUDIO.app"
 EXECUTABLE="$APP/Contents/MacOS/MoroWavesAutoPublisher"
 LOG_DIR="$HOME/dailySong/AutomationData"
 LOG="$LOG_DIR/auto-publisher-update.log"
