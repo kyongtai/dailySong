@@ -5,7 +5,29 @@ PLIST="$HOME/Library/LaunchAgents/com.moro.daily-song.plist"
 LABEL="com.moro.daily-song"
 STATE="$ROOT/logs/client-state.json"
 DISABLED="$HOME/.config/dailysong/disabled"
+SOURCE_FILE="$HOME/.config/dailysong/schedule-source"
 mkdir -p "$HOME/.config/dailysong"
+[[ -f "$SOURCE_FILE" ]] || printf 'DailySong\\n' > "$SOURCE_FILE"
+set_schedule_source() { printf '%s\\n' "$1" > "$SOURCE_FILE"; }
+enable_schedule() {
+  rm -f "$DISABLED"
+  launchctl enable "gui/$(id -u)/$LABEL"
+  launchctl bootstrap "gui/$(id -u)" "$PLIST" 2>/dev/null || launchctl kickstart -k "gui/$(id -u)/$LABEL"
+}
+disable_schedule() {
+  touch "$DISABLED"
+  launchctl disable "gui/$(id -u)/$LABEL"
+  launchctl bootout "gui/$(id -u)" "$PLIST" 2>/dev/null || true
+}
+set_schedule_time() {
+  [[ "${2:-}" =~ ^([01][0-9]|2[0-3]):([0-5][0-9])$ ]] || { echo "시간 형식은 HH:MM" >&2; exit 2; }
+  was_enabled=false
+  launchctl print "gui/$(id -u)/$LABEL" >/dev/null 2>&1 && was_enabled=true
+  launchctl bootout "gui/$(id -u)" "$PLIST" >/dev/null 2>&1 || true
+  /usr/libexec/PlistBuddy -c "Set :StartCalendarInterval:Hour ${BASH_REMATCH[1]}" "$PLIST"
+  /usr/libexec/PlistBuddy -c "Set :StartCalendarInterval:Minute ${BASH_REMATCH[2]}" "$PLIST"
+  if [[ "$was_enabled" == true ]]; then launchctl bootstrap "gui/$(id -u)" "$PLIST"; fi
+}
 ACTION="${1:-status}"
 write_state() {
   mkdir -p "$ROOT/logs"
@@ -24,23 +46,28 @@ case "$ACTION" in
     printf '{"enabled":%s,"schedule":"%02d:%02d","dailyCount":%s,"nowCount":%s}\n' "$enabled" "$hour" "$minute" "$daily_count" "$now_count"
     ;;
   enable)
-    rm -f "$DISABLED"
-    launchctl enable "gui/$(id -u)/$LABEL"
-    launchctl bootstrap "gui/$(id -u)" "$PLIST" 2>/dev/null || launchctl kickstart -k "gui/$(id -u)/$LABEL"
+    set_schedule_source "DailySong"
+    enable_schedule
+    ;;
+  studio-enable)
+    set_schedule_source "MORO WAVES STUDIO"
+    enable_schedule
     ;;
   disable)
-    touch "$DISABLED"
-    launchctl disable "gui/$(id -u)/$LABEL"
-    launchctl bootout "gui/$(id -u)" "$PLIST" 2>/dev/null || true
+    set_schedule_source "DailySong"
+    disable_schedule
+    ;;
+  studio-disable)
+    set_schedule_source "MORO WAVES STUDIO"
+    disable_schedule
     ;;
   set-time)
-    [[ "${2:-}" =~ ^([01][0-9]|2[0-3]):([0-5][0-9])$ ]] || { echo "시간 형식은 HH:MM" >&2; exit 2; }
-    was_enabled=false
-    launchctl print "gui/$(id -u)/$LABEL" >/dev/null 2>&1 && was_enabled=true
-    launchctl bootout "gui/$(id -u)" "$PLIST" >/dev/null 2>&1 || true
-    /usr/libexec/PlistBuddy -c "Set :StartCalendarInterval:Hour ${BASH_REMATCH[1]}" "$PLIST"
-    /usr/libexec/PlistBuddy -c "Set :StartCalendarInterval:Minute ${BASH_REMATCH[2]}" "$PLIST"
-    if [[ "$was_enabled" == true ]]; then launchctl bootstrap "gui/$(id -u)" "$PLIST"; fi
+    set_schedule_source "DailySong"
+    set_schedule_time "$@"
+    ;;
+  studio-set-time)
+    set_schedule_source "MORO WAVES STUDIO"
+    set_schedule_time "$@"
     ;;
   set-count)
     [[ "${2:-}" =~ ^[1-5]$ ]] || { echo "생성 개수는 1~5 사이 정수" >&2; exit 2; }
@@ -50,12 +77,17 @@ case "$ACTION" in
     [[ "${2:-}" =~ ^[1-5]$ ]] || { echo "생성 개수는 1~5 사이 정수" >&2; exit 2; }
     printf '%s\n' "$2" > "$HOME/.config/dailysong/now-count"
     ;;
-  run)
+  run|studio-run)
     NOW_COUNT="$(cat "$HOME/.config/dailysong/now-count" 2>/dev/null || echo 1)"
     [[ "$NOW_COUNT" =~ ^[1-5]$ ]] || NOW_COUNT=1
-    nohup env DAILYSONG_RUN_COUNT="$NOW_COUNT" /bin/bash "$ROOT/macos/run_daily.sh" --force >> "$ROOT/logs/manual-run.log" 2>&1 </dev/null &
+    if [[ "$ACTION" == "studio-run" ]]; then
+      SOURCE="MORO WAVES STUDIO"
+    else
+      SOURCE="DailySong"
+    fi
+    nohup env DAILYSONG_RUN_COUNT="$NOW_COUNT" DAILYSONG_RUN_SOURCE="$SOURCE" DAILYSONG_RUN_TRIGGER="수동" /bin/bash "$ROOT/macos/run_daily.sh" --force >> "$ROOT/logs/manual-run.log" 2>&1 </dev/null &
     ;;
   *)
-    echo "Usage: $0 {status|enable|disable|set-time HH:MM|set-count 1-5|set-now-count 1-5|run}" >&2; exit 2
+    echo "Usage: $0 {status|enable|disable|studio-enable|studio-disable|set-time HH:MM|studio-set-time HH:MM|set-count 1-5|set-now-count 1-5|run|studio-run}" >&2; exit 2
     ;;
 esac
