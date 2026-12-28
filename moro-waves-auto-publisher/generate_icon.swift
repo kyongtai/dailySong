@@ -12,82 +12,88 @@ let cg = context.cgContext
 cg.setAllowsAntialiasing(true)
 cg.setShouldAntialias(true)
 
-func color(_ hex: UInt32, alpha: CGFloat = 1) -> NSColor {
+func c(_ hex: UInt32, _ alpha: CGFloat = 1) -> NSColor {
     NSColor(calibratedRed: CGFloat((hex >> 16) & 255) / 255, green: CGFloat((hex >> 8) & 255) / 255, blue: CGFloat(hex & 255) / 255, alpha: alpha)
 }
-func rect(_ x: CGFloat, _ y: CGFloat, _ w: CGFloat, _ h: CGFloat) -> NSRect { NSRect(x: x, y: y, width: w, height: h) }
-func gradient(_ colors: [NSColor], from start: NSPoint, to end: NSPoint, in r: NSRect) {
-    NSGradient(colors: colors)!.draw(in: r, angle: atan2(end.y - start.y, end.x - start.x) * 180 / .pi)
+func r(_ x: CGFloat, _ y: CGFloat, _ w: CGFloat, _ h: CGFloat) -> NSRect { NSRect(x: x, y: y, width: w, height: h) }
+func rounded(_ rect: NSRect, _ radius: CGFloat, _ fill: NSColor, _ border: NSColor? = nil, _ line: CGFloat = 1) {
+    let p = NSBezierPath(roundedRect: rect, xRadius: radius, yRadius: radius)
+    fill.setFill(); p.fill()
+    if let border { border.setStroke(); p.lineWidth = line; p.stroke() }
 }
-func strokeWave(_ points: [NSPoint], width: CGFloat, stroke: NSColor) {
+func gradient(_ colors: [NSColor], _ rect: NSRect, _ angle: CGFloat = 90) {
+    NSGradient(colors: colors)!.draw(in: rect, angle: angle)
+}
+func line(_ points: [NSPoint], _ width: CGFloat, _ color: NSColor) {
     let p = NSBezierPath()
-    p.lineCapStyle = .round
-    p.lineJoinStyle = .round
-    p.lineWidth = width
+    p.lineCapStyle = .round; p.lineJoinStyle = .round; p.lineWidth = width
     p.move(to: points[0])
-    p.curve(to: points[3], controlPoint1: points[1], controlPoint2: points[2])
-    stroke.setStroke()
-    p.stroke()
+    for point in points.dropFirst() { p.line(to: point) }
+    color.setStroke(); p.stroke()
 }
 
-gradient([color(0x020B25), color(0x071B43), color(0x17234C), color(0xF07832)], from: NSPoint(x: 0, y: 1024), to: NSPoint(x: 0, y: 390), in: rect(0, 0, 1024, 1024))
-gradient([color(0x061B3C), color(0x07345A), color(0x04142F)], from: NSPoint(x: 0, y: 430), to: NSPoint(x: 0, y: 0), in: rect(0, 0, 1024, 430))
-for i in 0..<70 {
-    let x = CGFloat((i * 137 + 43) % 1000) + 12
-    let y = CGFloat((i * 83 + 29) % 390) + 560
-    let d: CGFloat = i % 9 == 0 ? 4.2 : 2.1
-    color(0xFFE5B0, alpha: i % 4 == 0 ? 0.95 : 0.55).setFill()
-    NSBezierPath(ovalIn: rect(x, y, d, d)).fill()
+// Deep navy studio surface with subtle blue edge lighting.
+gradient([c(0x020817), c(0x071D3A), c(0x092D4C), c(0x030B1B)], r(0, 0, 1024, 1024), 45)
+for i in 0..<18 {
+    let inset = CGFloat(i * 9)
+    let glow = NSBezierPath(roundedRect: r(38 + inset, 38 + inset, 948 - inset * 2, 948 - inset * 2), xRadius: 190 - inset * 0.45, yRadius: 190 - inset * 0.45)
+    c(0x0B9BCB, max(0.008, 0.028 - Double(i) * 0.001)).setStroke()
+    glow.lineWidth = 8; glow.stroke()
 }
-for k in (1...7).reversed() {
-    let d = CGFloat(210 + k * 34)
-    color(0xFF9A3B, alpha: 0.025).setFill()
-    NSBezierPath(ovalIn: rect(512 - d/2, 390 - d/2, d, d)).fill()
+
+// Headphone arch and padded ear cups.
+let arch = NSBezierPath()
+arch.lineWidth = 58; arch.lineCapStyle = .round
+arch.appendArc(withCenter: NSPoint(x: 512, y: 650), radius: 350, startAngle: 38, endAngle: 142, clockwise: false)
+c(0x123B69).setStroke(); arch.stroke()
+let archInner = NSBezierPath()
+archInner.lineWidth = 22; archInner.lineCapStyle = .round
+archInner.appendArc(withCenter: NSPoint(x: 512, y: 650), radius: 350, startAngle: 40, endAngle: 140, clockwise: false)
+c(0x48B8F4).setStroke(); archInner.stroke()
+gradient([c(0x0B1A31), c(0x15518A), c(0x061326)], r(100, 360, 170, 330), 0)
+rounded(r(105, 350, 170, 320), 72, c(0x123B68), c(0x28BDF2), 9)
+rounded(r(126, 382, 128, 250), 55, c(0x07172B), c(0x267DB8), 5)
+rounded(r(754, 350, 170, 320), 72, c(0x123B68), c(0x28BDF2), 9)
+rounded(r(770, 382, 128, 250), 55, c(0x07172B), c(0x267DB8), 5)
+
+// Glowing equalizer behind the waveform.
+let bars: [CGFloat] = [78, 120, 175, 112, 230, 320, 215, 130, 190, 115, 78]
+for (i, h) in bars.enumerated() {
+    let x = CGFloat(260 + i * 51)
+    rounded(r(x, 490, 22, h), 10, c(0x0A9BCB, 0.22))
 }
-color(0xFFD45D).setFill()
-NSBezierPath(ovalIn: rect(365, 390, 294, 294)).fill()
-color(0xFFF2A0, alpha: 0.8).setFill()
-NSBezierPath(ovalIn: rect(380, 405, 264, 264)).fill()
-color(0xFFB74A, alpha: 0.5).setFill()
-NSBezierPath(ovalIn: rect(350, 375, 324, 324)).fill()
-color(0xFFB34B, alpha: 0.8).setStroke()
-let horizon = NSBezierPath()
-horizon.lineWidth = 3
-horizon.move(to: NSPoint(x: 0, y: 390))
-horizon.line(to: NSPoint(x: 1024, y: 390))
-horizon.stroke()
-gradient([color(0x0A315A), color(0x062345), color(0x03142F)], from: NSPoint(x: 0, y: 390), to: NSPoint(x: 0, y: 0), in: rect(0, 0, 1024, 390))
-for i in 0..<28 {
-    let y = CGFloat(372 - i * 11)
-    let half = max(12, 112 - CGFloat(i) * 3.3)
-    color(0xFFC45A, alpha: max(0.04, 0.48 - CGFloat(i) * 0.014)).setStroke()
-    let line = NSBezierPath()
-    line.lineWidth = i < 5 ? 5 : 2
-    line.lineCapStyle = .round
-    line.move(to: NSPoint(x: 512 - half, y: y))
-    line.curve(to: NSPoint(x: 512 + half, y: y + CGFloat((i % 3) - 1) * 2), controlPoint1: NSPoint(x: 512 - half/2, y: y + 3), controlPoint2: NSPoint(x: 512 + half/2, y: y - 3))
-    line.stroke()
+let wave = [NSPoint(x: 240, y: 570), NSPoint(x: 300, y: 570), NSPoint(x: 340, y: 655), NSPoint(x: 390, y: 570), NSPoint(x: 430, y: 520), NSPoint(x: 470, y: 710), NSPoint(x: 512, y: 570), NSPoint(x: 554, y: 430), NSPoint(x: 596, y: 570), NSPoint(x: 638, y: 710), NSPoint(x: 680, y: 570), NSPoint(x: 730, y: 520), NSPoint(x: 780, y: 570)]
+line(wave, 20, c(0x20DDF5))
+line(wave, 6, c(0xC8FAFF))
+
+// Mixer deck in the foreground.
+let deck = NSBezierPath()
+deck.move(to: NSPoint(x: 170, y: 390))
+deck.line(to: NSPoint(x: 854, y: 390))
+deck.line(to: NSPoint(x: 960, y: 105))
+deck.line(to: NSPoint(x: 64, y: 105))
+deck.close()
+gradient([c(0x174B79), c(0x0B2B4D), c(0x06172D)], r(64, 105, 896, 285), 90)
+c(0x2CBDEB).setStroke(); deck.lineWidth = 7; deck.stroke()
+for i in 0..<3 {
+    let x = CGFloat(270 + i * 242)
+    rounded(r(x, 180, 28, 170), 13, c(0x031021), c(0x277CA9), 4)
+    rounded(r(x - 25, 245 + CGFloat([30, -5, 48][i]), 78, 48), 13, c(0xC6E8F8), c(0xFFFFFF), 3)
+    rounded(r(x + 8, 190, 12, 60 + CGFloat([30, -5, 48][i])), 5, c(0x16D7F2))
 }
-let heights: [CGFloat] = [44, 70, 100, 136, 92, 72, 118, 174, 132, 100, 76, 52, 34]
-for side in 0...1 {
-    for i in heights.indices {
-        let x = side == 0 ? CGFloat(30 + i * 34) : CGFloat(994 - i * 34)
-        let h = heights[i]
-        let bar = rect(x, 160, 15, h)
-        gradient([color(0xFFD36A, alpha: 0.92), color(0xF29A3F, alpha: 0.58), color(0x1599B8, alpha: 0.48)], from: NSPoint(x: x, y: 160 + h), to: NSPoint(x: x, y: 160), in: bar)
-        NSBezierPath(roundedRect: bar, xRadius: 3, yRadius: 3).fill()
-    }
+for i in 0..<3 {
+    let x = CGFloat(300 + i * 212)
+    let knob = NSBezierPath(ovalIn: r(x - 45, 92, 90, 90))
+    gradient([c(0xD8F1FF), c(0x315D83), c(0x07182C)], r(x - 45, 92, 90, 90), 90)
+    c(0x2CCDF1).setStroke(); knob.lineWidth = 6; knob.stroke()
+    line([NSPoint(x: x, y: 155), NSPoint(x: x + 15, y: 125)], 6, c(0xEAFBFF))
 }
-strokeWave([NSPoint(x: -40, y: 170), NSPoint(x: 180, y: 300), NSPoint(x: 300, y: 55), NSPoint(x: 540, y: 190)], width: 24, stroke: color(0xF5A944, alpha: 0.95))
-strokeWave([NSPoint(x: 540, y: 190), NSPoint(x: 720, y: 315), NSPoint(x: 860, y: 65), NSPoint(x: 1060, y: 190)], width: 24, stroke: color(0xF5A944, alpha: 0.95))
-strokeWave([NSPoint(x: -40, y: 105), NSPoint(x: 180, y: 245), NSPoint(x: 340, y: 15), NSPoint(x: 530, y: 120)], width: 12, stroke: color(0x20B6C2, alpha: 0.9))
-strokeWave([NSPoint(x: 530, y: 120), NSPoint(x: 710, y: 245), NSPoint(x: 860, y: 15), NSPoint(x: 1060, y: 105)], width: 12, stroke: color(0x20B6C2, alpha: 0.9))
-strokeWave([NSPoint(x: -30, y: 30), NSPoint(x: 210, y: 130), NSPoint(x: 350, y: -35), NSPoint(x: 540, y: 45)], width: 6, stroke: color(0xE9B95F, alpha: 0.8))
-strokeWave([NSPoint(x: 540, y: 45), NSPoint(x: 710, y: 130), NSPoint(x: 860, y: -35), NSPoint(x: 1050, y: 30)], width: 6, stroke: color(0xE9B95F, alpha: 0.8))
-strokeWave([NSPoint(x: -20, y: 215), NSPoint(x: 180, y: 340), NSPoint(x: 330, y: 110), NSPoint(x: 520, y: 220)], width: 3, stroke: color(0xFFE5A0, alpha: 0.85))
-strokeWave([NSPoint(x: 520, y: 220), NSPoint(x: 710, y: 340), NSPoint(x: 850, y: 110), NSPoint(x: 1040, y: 215)], width: 3, stroke: color(0xFFE5A0, alpha: 0.85))
+for i in 0..<3 {
+    rounded(r(145, 125 + CGFloat(i * 30), 28, 12), 6, c(0x12D9F4))
+    rounded(r(850, 125 + CGFloat(i * 30), 28, 12), 6, c(0xFFB34A))
+}
 NSGraphicsContext.restoreGraphicsState()
 let data = rep.representation(using: .png, properties: [:])!
 let url = URL(fileURLWithPath: output).appendingPathComponent("MoroWavesIcon.png")
 try data.write(to: url)
-print("Generated \(url.path)")
+print("Generated distinct MORO WAVES STUDIO icon: \(url.path)")
