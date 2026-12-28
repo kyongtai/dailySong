@@ -58,12 +58,10 @@ export default {
         ).first();
         if (!row) return json({ status: DEFAULT_STATUS });
         const status = JSON.parse(row.payload);
-        const age = Date.now() - new Date(status.updatedAt || row.updated_at).getTime();
-        const presence = await env.DB.prepare("SELECT active_until, publisher_seen_at FROM dashboard_presence WHERE id = 1").first();
-        // Mac presence is independent of whether the web dashboard is open.
-        // The Mac app sends a lightweight authenticated ping every 60 seconds.
-        const publisherActive = !!presence && Number(presence.publisher_seen_at) > Date.now() - 150 * 1000;
-        status.macOnline = publisherActive;
+        // The Mac app sends a heartbeat on launch and when its published state changes.
+        // This reflects a recent successful connection, not guaranteed real-time process liveness.
+        const lastHeartbeat = new Date(status.updatedAt || row.updated_at).getTime();
+        status.macOnline = Number.isFinite(lastHeartbeat) && Date.now() - lastHeartbeat < 10 * 60 * 1000;
         return json({ status });
       } catch (error) {
         return json({ error: "Status unavailable", detail: String(error?.message || error).slice(0, 200) }, 500);
