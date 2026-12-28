@@ -111,9 +111,6 @@ final class Studio: ObservableObject {
         progressTimer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in Task { @MainActor in
             self?.refreshVideoProgress()
             self?.refreshUpdateStatus()
-            if let self, Date().timeIntervalSince(self.lastDashboardPresenceCheck) >= 15 {
-                await self.refreshDashboardPresence()
-            }
         } }
         objectWillChange
             .sink { [weak self] _ in self?.scheduleDashboardHeartbeat() }
