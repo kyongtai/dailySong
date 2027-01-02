@@ -161,8 +161,11 @@ enum AutomaticYouTubePublisher {
         let status = (response as? HTTPURLResponse)?.statusCode ?? -1
         let json = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] ?? [:]
         guard (200...299).contains(status), let token = json["access_token"] as? String else {
-            let detail = String(data: data, encoding: .utf8) ?? "토큰 갱신 응답을 읽을 수 없습니다."
-            throw NSError(domain: "AutoYouTube", code: status, userInfo: [NSLocalizedDescriptionKey: "Google 토큰 갱신 실패 (HTTP \(status)): \(detail)"])
+            let oauthError = (json["error"] as? String) ?? "unknown_error"
+            let description = (json["error_description"] as? String) ?? "Google에서 상세 오류 설명을 반환하지 않았습니다."
+            let safeDescription = String(description.prefix(1200))
+            let detail = "Google OAuth 토큰 갱신 실패 (HTTP \(status))\nerror: \(oauthError)\nerror_description: \(safeDescription)"
+            throw NSError(domain: "AutoYouTube", code: status, userInfo: [NSLocalizedDescriptionKey: detail])
         }
         return token
     }
