@@ -85,6 +85,7 @@ final class Studio: ObservableObject {
     @Published var updateMessage = "업데이트 준비 중..."
     @Published var updateLogText = ""
     @Published var googleConnectionStatus = "Google 연결 확인 중..."
+    @Published var googleDiagnosticLog = ""
     @Published var isGoogleConnected = false
     @Published var isCheckingGoogleConnection = false
     @Published var youtubeChannelName = ""
@@ -145,11 +146,21 @@ final class Studio: ObservableObject {
             youtubeChannelThumbnail = channel.thumbnail
         } catch {
             isGoogleConnected = false
-            googleConnectionStatus = "Google 연결 확인 실패: \(error.localizedDescription)"
+            let detail = error.localizedDescription
+            googleConnectionStatus = "Google 연결 확인 실패: \(detail)"
+            let stamp = ISO8601DateFormatter().string(from: Date())
+            googleDiagnosticLog = "[\(stamp)] Google 연결 실패\n\(detail)"
             youtubeChannelName = ""
             youtubeChannelID = ""
             youtubeChannelThumbnail = ""
         }
+    }
+
+    func copyGoogleDiagnosticLog() {
+        let content = googleDiagnosticLog.isEmpty ? googleConnectionStatus : googleDiagnosticLog
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(content, forType: .string)
+        googleConnectionStatus = isGoogleConnected ? "Google 계정 연결됨" : "진단 로그 복사 완료"
     }
 
 
@@ -1266,6 +1277,24 @@ struct ContentView: View {
                     .help("모바일 대시보드 열기")
                 }
                 .padding(.vertical, 2)
+
+                if !studio.googleDiagnosticLog.isEmpty {
+                    HStack(alignment: .top, spacing: 8) {
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text("Google 연결 진단 로그")
+                                .font(.caption.weight(.semibold))
+                            Text(studio.googleDiagnosticLog)
+                                .font(.system(.caption2, design: .monospaced))
+                                .textSelection(.enabled)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                        Spacer(minLength: 4)
+                        Button("로그 복사") { studio.copyGoogleDiagnosticLog() }
+                            .font(.caption)
+                            .controlSize(.small)
+                    }
+                    .padding(.top, 6)
+                }
 
                 if !studio.dashboardConnectionStatus.hasPrefix("연결됨") {
                     HStack(spacing: 8) {
