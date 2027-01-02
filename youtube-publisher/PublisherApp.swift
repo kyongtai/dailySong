@@ -287,31 +287,43 @@ struct PublishProject: Identifiable {
     }
 
     func connectGoogle() {
+        guard !busy else {
+            status = "다른 작업이 진행 중입니다. 작업이 끝난 뒤 Google 재인증을 다시 누르세요."
+            return
+        }
         if clientID.isEmpty { clientID = readSecret(account: "client_id") ?? "" }
         if clientSecret.isEmpty { clientSecret = readSecret(account: "client_secret") ?? "" }
-        guard !clientID.isEmpty, !clientSecret.isEmpty else { status = "먼저 client_secret이 포함된 데스크톱 앱 OAuth JSON을 불러오세요."; return }
-        // Keep the currently connected account until the new authorization succeeds.
+        guard !clientID.isEmpty, !clientSecret.isEmpty else {
+            status = "저장된 OAuth Client ID/Secret을 찾지 못했습니다. 기존 OAuth JSON을 다시 불러와야 합니다."
+            record(status)
+            return
+        }
         busy = true
-        status = "Google 계정 선택 페이지를 여는 중..."
+        status = "새 Google 인증 창을 여는 중..."
+        record("사용자 요청으로 Google OAuth 재인증 시작")
         Task {
+            defer { busy = false }
             do {
                 let tokens = try await OAuthLoopback.authorize(clientID: clientID, clientSecret: clientSecret, scope: scope)
-                guard !tokens.refresh.isEmpty else { throw NSError(domain:"OAuth",code:6,userInfo:[NSLocalizedDescriptionKey:"Google이 refresh token을 반환하지 않았습니다. Google 계정 연결을 다시 승인해야 합니다."]) }
+                guard !tokens.refresh.isEmpty else {
+                    throw NSError(domain:"OAuth",code:6,userInfo:[NSLocalizedDescriptionKey:"Google이 새 refresh token을 반환하지 않았습니다. 기존 토큰은 유지했습니다."])
+                }
+                // Save only after Google has issued a new refresh token.
+                try saveSecretChecked(tokens.refresh, account: "refresh_token")
                 accessToken = tokens.access
                 refreshToken = tokens.refresh
-                saveSecret(tokens.refresh, account: "refresh_token")
                 connected = true
                 channelName = ""
                 channelID = ""
                 channelThumbnail = ""
                 try await loadYouTubeChannel(token: tokens.access)
                 status = "Google 계정 및 YouTube 채널 연결 완료."
-                record("Google OAuth 및 채널 확인 성공: \(channelName) (\(channelID))")
+                record("새 refresh token 저장 및 YouTube 채널 확인 성공: \(channelName) (\(channelID))")
             } catch {
-                status = "Google 인증 실패: \(error.localizedDescription)"
-                record("Google OAuth 실패: \(error.localizedDescription)")
+                connected = false
+                status = "Google 재인증 실패: \(error.localizedDescription)"
+                record("Google OAuth 재인증 실패: \(error.localizedDescription)")
             }
-            busy = false
         }
     }
 
@@ -416,12 +428,23 @@ struct PublishProject: Identifiable {
         let text = values.map { key, value in "\(key)=\(value.addingPercentEncoding(withAllowedCharacters: .urlQueryValueAllowed) ?? value)" }.joined(separator:"&")
         return Data(text.utf8)
     }
-    private func saveSecret(_ value: String, account: String) {
+    private func saveSecretChecked(_ value: String, account: String) throws {
         let data = Data(value.utf8)
         let query: [String:Any] = [kSecClass as String:kSecClassGenericPassword, kSecAttrService as String:keychainService, kSecAttrAccount as String:account]
-        SecItemDelete(query as CFDictionary)
-        var add = query; add[kSecValueData as String] = data
-        SecItemAdd(add as CFDictionary, nil)
+        let update = SecItemUpdate(query as CFDictionary, [kSecValueData as String:data] as CFDictionary)
+        if update == errSecSuccess { return }
+        guard update == errSecItemNotFound else {
+            throw NSError(domain:"PublisherKeychain",code:Int(update),userInfo:[NSLocalizedDescriptionKey:"새 Google 인증 토큰 키체인 갱신 실패 (\(update))"])
+        }
+        var add = query
+        add[kSecValueData as String] = data
+        let result = SecItemAdd(add as CFDictionary, nil)
+        guard result == errSecSuccess else {
+            throw NSError(domain:"PublisherKeychain",code:Int(result),userInfo:[NSLocalizedDescriptionKey:"새 Google 인증 토큰 키체인 저장 실패 (\(result))"])
+        }
+    }
+    private func saveSecret(_ value: String, account: String) {
+        try? saveSecretChecked(value, account: account)
     }
     private func readSecret(account: String) -> String? {
         let query: [String:Any] = [kSecClass as String:kSecClassGenericPassword, kSecAttrService as String:keychainService, kSecAttrAccount as String:account, kSecReturnData as String:true, kSecMatchLimit as String:kSecMatchLimitOne]
@@ -530,9 +553,28 @@ enum OAuthLoopback {
                         .init(name:"state",value:state), .init(name:"code_challenge",value:challenge),
                         .init(name:"code_challenge_method",value:"S256")
                     ]
-                    if let url = c.url { NSWorkspace.shared.open(url) }
+                    guard let url = c.url else {
+                        if !completed {
+                            completed = true
+                            listener.cancel()
+                            continuation.resume(throwing:NSError(domain:"OAuth",code:7,userInfo:[NSLocalizedDescriptionKey:"Google 로그인 주소를 만들지 못했습니다."]))
+                        }
+                        return
+                    }
+                    let opened = NSWorkspace.shared.open(url)
+                    if !opened && !completed {
+                        completed = true
+                        listener.cancel()
+                        continuation.resume(throwing:NSError(domain:"OAuth",code:8,userInfo:[NSLocalizedDescriptionKey:"기본 브라우저를 열지 못했습니다. Mac의 기본 브라우저 설정을 확인하세요."]))
+                    }
+                case .waiting(let error):
+                    if !completed {
+                        completed = true
+                        listener.cancel()
+                        continuation.resume(throwing:NSError(domain:"OAuth",code:9,userInfo:[NSLocalizedDescriptionKey:"Google 로그인 대기 서버를 시작하지 못했습니다: \(error.localizedDescription)"]))
+                    }
                 case .failed(let error):
-                    if !completed { completed = true; continuation.resume(throwing:error) }
+                    if !completed { completed = true; listener.cancel(); continuation.resume(throwing:error) }
                 default: break
                 }
             }
@@ -635,16 +677,12 @@ struct PublisherView: View {
                 if !model.hasOAuthConfiguration {
                     Button("OAuth JSON 불러오기") { importerMode="oauth"; showOAuthPicker=true; showVideoPicker=false }
                 }
-                if !model.connected {
-                    Button("Google 계정 연결") { model.connectGoogle() }
-                        .disabled(model.busy || !model.hasOAuthConfiguration)
-                } else {
+                if model.connected {
                     Label("Google 계정 연결됨", systemImage:"checkmark.circle.fill")
                         .foregroundStyle(.secondary)
-                    if model.channelID.isEmpty {
-                        Button("YouTube 채널 권한 갱신") { model.connectGoogle() }.disabled(model.busy)
-                    }
                 }
+                Button(model.connected ? "Google 계정 재인증" : "Google 계정 연결") { model.connectGoogle() }
+                    .disabled(model.busy || !model.hasOAuthConfiguration)
             }
             Divider()
             VStack(alignment:.leading,spacing:6) {
